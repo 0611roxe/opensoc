@@ -1,0 +1,8 @@
+# This example binds the built-in verification target. Replace it with your own RTL.
+schema: 1
+name: scratch_regs
+kind: rtl
+interfaces: [{ name: scratch_regs, protocol: apb4, direction: provider }]
+clocks: [apb]
+resets: [apb]
+sources: [rtl/platform/providers/ocn_platform_apb4_reg_target.sv]

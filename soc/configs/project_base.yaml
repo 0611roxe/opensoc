@@ -1,0 +1,42 @@
+schema: 1
+name: project_base
+backend: typed_fabric
+adapter_catalog: soc/ip/adapters/ocn_adapter_catalog.yaml
+provider_modes: [simulation]
+path_planning: capability
+ip_manifests:
+  - soc/ip/dependencies/ocn_pulp_dependencies.yaml
+  - soc/ip/fabric/ocn_generic_fabric_generated.yaml
+  - soc/ip/fabric/ocn_generic_fabric_generated_tb.yaml
+fabric:
+  data_width: 32
+  address_width: 32
+  local_id_width: 5
+  target_id_width: 5
+  clock_domain: fabric
+masters:
+  - { index: 0, name: core, protocol: axi4, data_width: 32, id_width: 5,
+      clock_domain: fabric, security: secure }
+targets:
+  boot_memory: { index: 0, protocol: axi4, data_width: 32, id_width: 5,
+                 clock_domain: fabric, provider_class: typed_axi_memory }
+regions:
+  - { index: 0, name: boot_memory, target: boot_memory, start: 0x01000000,
+      end: 0x01040000, access: [core],
+      attributes: { kind: memory, cacheable: true, executable: true, idempotent: true } }
+islands: {}
+peripherals: []
+interrupts: []
+clock_domains:
+  fabric: { clock: fabric_clk, reset: fabric_resetn, source: external }
+  apb: { clock: apb_clk, reset: apb_resetn, source: external }
+  ahb: { clock: ahb_clk, reset: ahb_resetn, source: external }
+software:
+  linker: software/tests/simple_soc/reference.ld
+  startup: software/tests/simple_soc/minimal_start.S
+  sources: [software/tests/simple_soc/reference.c]
+  image_base: 0x01000000
+filelists: { integration: [] }
+features: {}
+verification: { typed_runtime: true, runtime_iterations: 1000 }
+platform: null

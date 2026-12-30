@@ -1,0 +1,13 @@
+schema: 1
+kind: socgen_core_catalog_schema
+catalog_version: 1
+entry_schema: 1
+entry_versions: [1]
+protocols: [axi4]
+data_widths: [32, 64]
+address_widths: [32]
+id_widths: [1, 5, 8]
+interrupt_roles: [cpu_software, cpu_timer, plic_target]
+provider_adapters: [external_axi_master, axi_master]
+provider_modes: [simulation, synthesis]
+error_response_modes: [precise_load_access_fault, recoverable_bus_error, fail_closed]

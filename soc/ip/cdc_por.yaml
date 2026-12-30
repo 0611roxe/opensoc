@@ -1,0 +1,53 @@
+schema: 1
+name: cdc_por
+kind: rtl
+interfaces:
+  - { name: clock_reset_crossings, protocol: systemverilog, direction: provider }
+clocks: []
+resets: []
+include_dirs:
+  - rtl/third_party/pulp/common_cells/include
+  - rtl/third_party/pulp/pulp_apb/include
+  - rtl/third_party/pulp/pulp_axi/include
+headers:
+  - rtl/third_party/pulp/common_cells/include/common_cells/assertions.svh
+  - rtl/third_party/pulp/common_cells/include/common_cells/registers.svh
+  - rtl/third_party/pulp/pulp_axi/include/axi/assign.svh
+  - rtl/third_party/pulp/pulp_axi/include/axi/typedef.svh
+  - rtl/third_party/pulp/pulp_apb/include/apb/assign.svh
+  - rtl/third_party/pulp/pulp_apb/include/apb/typedef.svh
+sources:
+  - rtl/third_party/pulp/common_cells/src/cf_math_pkg.sv
+  - rtl/third_party/pulp/common_cells/src/binary_to_gray.sv
+  - rtl/third_party/pulp/common_cells/src/gray_to_binary.sv
+  - rtl/third_party/pulp/common_cells/src/sync.sv
+  - rtl/third_party/pulp/common_cells/src/lzc.sv
+  - rtl/third_party/pulp/common_cells/src/onehot_to_bin.sv
+  - rtl/third_party/pulp/common_cells/src/rr_arb_tree.sv
+  - rtl/third_party/pulp/common_cells/src/spill_register_flushable.sv
+  - rtl/third_party/pulp/common_cells/src/spill_register.sv
+  - rtl/third_party/pulp/common_cells/src/fifo_v3.sv
+  - rtl/third_party/pulp/common_cells/src/fall_through_register.sv
+  - rtl/third_party/pulp/common_cells/src/addr_decode_dync.sv
+  - rtl/third_party/pulp/common_cells/src/addr_decode.sv
+  - rtl/third_party/pulp/common_cells/src/cdc_fifo_gray.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_pkg.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_intf.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_cdc.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_pkg.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_intf.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_lite_to_apb.sv
+  - rtl/platform/system/ocn_reset_sync.sv
+  - rtl/core/ocn_axi_ingress_cdc.sv
+  - rtl/core/ocn_counter_cdc_gray.sv
+  - rtl/core/ocn_dma_req_ack_cdc.sv
+  - rtl/bridges/ocn_apb3_intf.sv
+  - rtl/bridges/ocn_apb4_to_apb3_core.sv
+  - rtl/bridges/ocn_apb4_to_apb3.sv
+  - rtl/bridges/ocn_apb4_subsystem.sv
+  - rtl/bridges/ocn_apb3_subsystem.sv
+  - rtl/bridges/ocn_axi_lite_zero_strobe_filter.sv
+  - rtl/bridges/ocn_axi_lite_apb4_island.sv
+  - rtl/bridges/ocn_axi_lite_apb4_cdc_island.sv
+  - rtl/bridges/ocn_axi_lite_apb4_multislave_cdc_island.sv
+  - rtl/bridges/ocn_axi_lite_apb3_multislave_cdc_island.sv

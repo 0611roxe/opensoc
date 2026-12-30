@@ -1,0 +1,5 @@
+schema: 1
+kind: socgen_platform_profile_schema
+profile_versions: [1]
+role_resolutions: [none, primary, instance]
+interrupt_routes: [none, plic_source]

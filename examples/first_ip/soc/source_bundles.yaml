@@ -1,0 +1,4 @@
+schema: 1
+kind: socgen_source_bundle_catalog
+bundles:
+  scratch_regs: { manifest: soc/ip/providers/scratch_regs.yaml }

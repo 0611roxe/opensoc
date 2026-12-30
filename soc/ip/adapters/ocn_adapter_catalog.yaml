@@ -1,0 +1,123 @@
+schema: 1
+kind: socgen_adapter_catalog
+name: ocn_adapter_catalog
+default_profile: balanced
+cost_profiles:
+  area: { area: 8, latency: 2, blocking: 2, cdc: 2, resource: 4 }
+  latency: { area: 1, latency: 8, blocking: 4, cdc: 4, resource: 1 }
+  throughput: { area: 1, latency: 3, blocking: 8, cdc: 4, resource: 2 }
+  balanced: { area: 3, latency: 4, blocking: 6, cdc: 4, resource: 2 }
+rules:
+  - name: ingress_ahb_lite_to_axi32
+    direction: ingress
+    order: 100
+    cost: { area: 4, latency: 2, blocking: 2, cdc: 0, resource: 1 }
+    adapter: ahb_lite_to_axi32
+    match: { protocols: [ahb_lite], endpoint_widths: [32] }
+    effect: { protocol: axi4, id_width: fabric }
+    response: ahb_two_cycle_error
+  - name: ingress_axi_width_upsizer_32_to_64
+    direction: ingress
+    order: 200
+    cost: { area: 5, latency: 2, blocking: 1, cdc: 0, resource: 1 }
+    adapter: axi_width_upsizer_32_to_64
+    match: { protocols: [axi4, ahb_lite], endpoint_widths: [32], fabric_widths: [64], width_relation: narrower }
+    effect: { data_width: fabric }
+    response: first_error_aggregate
+  - name: ingress_axi_id_adapter
+    direction: ingress
+    order: 250
+    cost: { area: 2, latency: 1, blocking: 0, cdc: 0, resource: 0 }
+    adapter: axi_id_adapter_%endpoint_id%_to_%fabric_id%
+    match: { protocols: [axi4], id_relation: different }
+    effect: { id_width: fabric }
+    response: preserve_axi_resp
+  - name: ingress_axi_cdc
+    direction: ingress
+    order: 300
+    cost: { area: 6, latency: 3, blocking: 1, cdc: 5, resource: 4 }
+    adapter: axi_ingress_cdc
+    match: { protocols: [axi4, ahb_lite], cdc_required: true }
+    effect: { clock_domain: fabric }
+    response: preserve_axi_resp
+
+  - name: target_axi_cdc
+    direction: target
+    order: 100
+    cost: { area: 6, latency: 3, blocking: 1, cdc: 5, resource: 4 }
+    adapter: axi_target_cdc
+    match: { protocols: [axi4, ahb_lite], cdc_required: true }
+    effect: { clock_domain: endpoint }
+    response: preserve_axi_resp
+  - name: target_axi_burst_limiter_ahb
+    direction: target
+    order: 200
+    cost: { area: 3, latency: 1, blocking: 4, cdc: 0, resource: 1 }
+    adapter: axi_burst_limiter
+    match: { protocols: [ahb_lite] }
+    effect: {}
+    response: first_error_aggregate
+  - name: target_axi_burst_limiter_narrow_axi
+    direction: target
+    order: 210
+    cost: { area: 3, latency: 1, blocking: 3, cdc: 0, resource: 1 }
+    adapter: axi_burst_limiter
+    match: { protocols: [axi4], width_relation: narrower }
+    effect: {}
+    response: first_error_aggregate
+  - name: target_axi_burst_splitter_apb
+    direction: target
+    order: 220
+    cost: { area: 4, latency: 2, blocking: 6, cdc: 0, resource: 2 }
+    adapter: axi_burst_splitter
+    match: { protocols: [apb3, apb4] }
+    effect: {}
+    response: first_error_aggregate
+  - name: target_axi_width_downsizer_64_to_32
+    direction: target
+    order: 300
+    cost: { area: 5, latency: 2, blocking: 2, cdc: 0, resource: 1 }
+    adapter: axi_width_downsizer_64_to_32
+    match: { protocols: [axi4, ahb_lite, apb3, apb4], endpoint_widths: [32], fabric_widths: [64], width_relation: narrower }
+    effect: { data_width: endpoint }
+    response: first_error_aggregate
+  - name: target_axi_id_adapter
+    direction: target
+    order: 350
+    cost: { area: 2, latency: 1, blocking: 0, cdc: 0, resource: 0 }
+    adapter: axi_id_adapter_%fabric_id%_to_%endpoint_id%
+    match: { protocols: [axi4], id_relation: different }
+    effect: { id_width: endpoint }
+    response: preserve_axi_resp
+  - name: target_axi_to_axi_lite
+    direction: target
+    order: 400
+    cost: { area: 3, latency: 1, blocking: 5, cdc: 0, resource: 1 }
+    adapter: axi_to_axi_lite
+    match: { protocols: [apb3, apb4] }
+    effect: { protocol: axi4_lite, id_width: endpoint }
+    response: first_error_aggregate
+  - name: target_axi_to_ahb_lite
+    direction: target
+    order: 500
+    cost: { area: 4, latency: 2, blocking: 5, cdc: 0, resource: 1 }
+    adapter: axi_to_ahb_lite
+    match: { protocols: [ahb_lite] }
+    effect: { protocol: ahb_lite, id_width: endpoint }
+    response: ahb_two_cycle_error
+  - name: target_axi_lite_to_apb3_cdc
+    direction: target
+    order: 510
+    cost: { area: 5, latency: 3, blocking: 7, cdc: 5, resource: 3 }
+    adapter: axi_lite_to_apb3_cdc
+    match: { protocols: [apb3] }
+    effect: { protocol: apb3, clock_domain: endpoint }
+    response: first_error_aggregate
+  - name: target_axi_lite_to_apb4_cdc
+    direction: target
+    order: 520
+    cost: { area: 5, latency: 3, blocking: 7, cdc: 5, resource: 3 }
+    adapter: axi_lite_to_apb4_cdc
+    match: { protocols: [apb4] }
+    effect: { protocol: apb4, clock_domain: endpoint }
+    response: first_error_aggregate

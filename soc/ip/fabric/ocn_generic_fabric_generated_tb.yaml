@@ -1,0 +1,60 @@
+schema: 1
+name: ocn_generic_fabric_generated_tb
+kind: simulation
+interfaces:
+  - { name: generic_fabric_runtime, protocol: systemverilog, direction: provider }
+clocks: [fabric]
+resets: [fabric]
+provider_classes:
+  - name: normalized_axi_memory
+    protocols: [axi4]
+    data_widths: [64]
+    instance_module: ocn_tb_axi_smoke_memory
+    integration_owner: ocn_tb_axi_smoke_memory
+    capabilities: { id_widths: [5, 6, 7, 8, 9], burst_types: [fixed, incr, wrap], max_burst_length: 256,
+      max_outstanding: 16, ordering: per_id, posted_write: false, response: axi_resp,
+      reset_owner: external, isolation: false, modes: [simulation] }
+  - name: typed_axi_memory
+    protocols: [axi4]
+    data_widths: [32, 64]
+    instance_module: ocn_tb_axi_smoke_memory
+    integration_owner: ocn_tb_axi_smoke_memory
+    capabilities: { id_widths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], burst_types: [fixed, incr, wrap],
+      max_burst_length: 256, max_outstanding: 16, ordering: per_id, posted_write: false,
+      response: axi_resp, reset_owner: external, isolation: false, modes: [simulation] }
+  - name: typed_ahb_registers
+    protocols: [ahb_lite]
+    data_widths: [32]
+    instance_module: ocn_platform_ahb_lite_reg_target
+    integration_owner: ocn_platform_ahb_lite_reg_target
+    capabilities: { id_widths: [0], burst_types: [single, incr, wrap4, incr4, wrap8, incr8, wrap16, incr16],
+      max_burst_length: 16, max_outstanding: 1, ordering: in_order, posted_write: false,
+      response: ahb_two_cycle_error, reset_owner: external, isolation: false, modes: [simulation] }
+  - name: typed_apb3_registers
+    protocols: [apb3]
+    data_widths: [32]
+    instance_module: ocn_platform_apb3_reg_target
+    integration_owner: ocn_platform_apb3_reg_target
+    capabilities: { id_widths: [0], burst_types: [single], max_burst_length: 1,
+      max_outstanding: 1, ordering: in_order, posted_write: false, response: pslverr,
+      reset_owner: external, isolation: false, modes: [simulation] }
+  - name: typed_apb4_registers
+    protocols: [apb4]
+    data_widths: [32]
+    instance_module: ocn_platform_apb4_reg_target
+    integration_owner: ocn_platform_apb4_reg_target
+    capabilities: { id_widths: [0], burst_types: [single], max_burst_length: 1,
+      max_outstanding: 1, ordering: in_order, posted_write: false, response: pslverr,
+      reset_owner: external, isolation: false, modes: [simulation] }
+sources:
+  - sim/tb/common/ocn_tb_axi_runtime_config_master.sv
+  - sim/tb/common/ocn_tb_axi_burst_memory.sv
+  - sim/tb/common/ocn_tb_axi_smoke_memory.sv
+  - sim/tb/common/ocn_tb_axi_smoke_master.sv
+  - sim/tb/common/ocn_tb_axi_read_outstanding_master.sv
+  - sim/tb/common/ocn_tb_axi_write_outstanding_master.sv
+  - sim/tb/common/ocn_tb_axi_write_protocol_master.sv
+  - sim/tb/common/ocn_tb_ahb_lite_smoke_master.sv
+  - rtl/platform/providers/ocn_platform_ahb_lite_reg_target.sv
+  - rtl/platform/providers/ocn_platform_apb3_reg_target.sv
+  - rtl/platform/providers/ocn_platform_apb4_reg_target.sv

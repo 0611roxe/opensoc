@@ -1,0 +1,23 @@
+// Lint waivers are ownership-scoped. Imported RTL and processor sources
+// remain read-only; framework waivers below cover only intentional integration
+// structure such as unused telemetry outputs and generated module filenames.
+`verilator_config
+
+
+// Generated modules may share a source file
+// and leave optional observability ports open.
+lint_off -rule DECLFILENAME -file "*/generated/*"
+lint_off -rule PINCONNECTEMPTY -file "*/generated/*"
+lint_off -rule PINMISSING -file "*/generated/*"
+lint_off -rule SYNCASYNCNET -file "*/generated/*"
+lint_off -rule UNUSEDPARAM -file "*/generated/*"
+lint_off -rule UNUSEDSIGNAL -file "*/generated/*"
+
+// Verification-only helpers deliberately expose broader generic interfaces.
+lint_off -rule PINCONNECTEMPTY -file "*/sim/tb/common/ocn_tb_axi_smoke_memory.sv"
+lint_off -rule PINCONNECTEMPTY -file "*/sim/tb/socgen/socgen_tb_memory.sv"
+lint_off -rule DECLFILENAME -file "*/sim/tb/socgen/socgen_tb_clock_reset.sv"
+lint_off -rule UNUSEDSIGNAL -file "*/sim/tb/common/ocn_tb_axi_burst_memory.sv"
+lint_off -rule WIDTHEXPAND -file "*/sim/tb/common/ocn_tb_axi_burst_memory.sv"
+lint_off -rule WIDTHEXPAND -file "*/sim/tb/socgen/socgen_tb_axi_monitor.sv"
+lint_off -rule WIDTHTRUNC -file "*/sim/tb/socgen/socgen_tb_clock_reset.sv"

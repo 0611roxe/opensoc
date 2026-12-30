@@ -1,0 +1,28 @@
+# Local tool settings, runtime packages and private credentials
+.local/
+.env
+.env.local
+*.lic
+*.key
+*.pem
+.baseline_snapshot/
+
+# Includes the generator's private hardware workspaces and test results
+build/
+out/
+__pycache__/
+*.pyc
+
+# Simulator state and generated reports
+xsim.dir/
+.Xil/
+*.jou
+*.log
+*.pb
+*.wdb
+*.str
+*.tmp
+*.cache/
+*.dcp
+*.bit
+*.ltx

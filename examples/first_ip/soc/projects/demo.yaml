@@ -1,0 +1,36 @@
+# For editing with "add". The platform, CPU and memory are placeholders.
+schema: 2
+name: demo
+base_profile: project_base
+platform_profile: demo_platform
+identity: { chip_id: 1, soc_version: 1 }
+system: { fabric_data_width: 32, fabric_id_width: 5, address_width: 32 }
+cpu: { type: demo_cpu, provider: demo_core, clock_domain: fabric, reset_vector: 0x01000000 }
+clock_domains:
+  fabric: { clock_port: clk_i, reset_port: rst_ni, reset_active: low }
+  apb: { clock_port: pclk_i, reset_port: preset_ni, reset_active: low }
+address_pools:
+  peripheral: { start: 0x10000000, end: 0x10010000, alignment: 4096 }
+memories:
+  boot_ram: { type: demo_ram, role: boot, size: 64KiB, address: fixed:0x01000000 }
+  data_ram: { type: demo_ram, role: data, size: 16KiB, address: fixed:0x02000000 }
+islands:
+  apb_sys: { protocol: apb4, clock_domain: apb, address_pool: peripheral, cdc: target_local }
+peripherals:
+  regs0:
+    type: scratch_regs
+    island: apb_sys
+    protocol: apb4
+    address: fixed:0x10000000
+    size: 4096
+    irq: none
+    access: [core]
+software:
+  profile: custom
+  xlen: 32
+  march: rv32i
+  mabi: ilp32
+  startup: software/tests/simple_soc/minimal_start.S
+  sources: [software/tests/simple_soc/reference.c]
+  image_base: 0x01000000
+  pass_mailbox: { memory: data_ram, offset: 0, value: 1, fail_value: 2 }

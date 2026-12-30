@@ -1,0 +1,25 @@
+# Two-clock interconnect with a simulated AXI master and memory.
+base_config: project_base.yaml
+name: fabric
+clock_domains:
+  management: { clock: management_clk, reset: management_resetn, source: external }
+masters:
+  - { index: 0, name: core, protocol: axi4, data_width: 32, id_width: 5,
+      clock_domain: management, security: secure }
+targets:
+  registers: { index: 1, protocol: apb4, data_width: 32, id_width: 0,
+               clock_domain: apb, cdc: true, provider_class: typed_apb4_registers }
+regions:
+  - { index: 0, name: boot_memory, target: boot_memory, start: 0x01000000,
+      end: 0x01040000, access: [core],
+      attributes: { kind: memory, cacheable: true, executable: true, idempotent: true } }
+  - { index: 1, name: registers, target: registers, start: 0x20000000,
+      end: 0x20001000, access: [core] }
+features:
+  runtime_config:
+    enabled: true
+    base_address: 0x10000000
+    authorized_masters: [core]
+    boot_regions: [boot_memory]
+    timeout_cycles: 100000
+verification: { typed_runtime: true, runtime_iterations: 1000 }

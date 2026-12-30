@@ -1,0 +1,50 @@
+schema: 1
+name: ocn_pulp_dependencies
+kind: vendor
+interfaces:
+  - { name: pulp_protocol_dependencies, protocol: systemverilog, direction: provider }
+clocks: []
+resets: []
+include_dirs: [rtl/third_party/pulp/common_cells/include, rtl/third_party/pulp/pulp_axi/include, rtl/third_party/pulp/pulp_apb/include]
+sources:
+  - rtl/third_party/pulp/common_cells/src/cf_math_pkg.sv
+  - rtl/third_party/pulp/common_cells/src/binary_to_gray.sv
+  - rtl/third_party/pulp/common_cells/src/gray_to_binary.sv
+  - rtl/third_party/pulp/common_cells/src/sync.sv
+  - rtl/third_party/pulp/common_cells/src/lzc.sv
+  - rtl/third_party/pulp/common_cells/src/onehot_to_bin.sv
+  - rtl/third_party/pulp/common_cells/src/rr_arb_tree.sv
+  - rtl/third_party/pulp/common_cells/src/spill_register_flushable.sv
+  - rtl/third_party/pulp/common_cells/src/spill_register.sv
+  - rtl/third_party/pulp/common_cells/src/fall_through_register.sv
+  - rtl/third_party/pulp/common_cells/src/stream_register.sv
+  - rtl/third_party/pulp/common_cells/src/fifo_v3.sv
+  - rtl/third_party/pulp/common_cells/src/delta_counter.sv
+  - rtl/third_party/pulp/common_cells/src/counter.sv
+  - rtl/third_party/pulp/common_cells/src/id_queue.sv
+  - rtl/third_party/pulp/common_cells/src/addr_decode_dync.sv
+  - rtl/third_party/pulp/common_cells/src/addr_decode.sv
+  - rtl/third_party/pulp/common_cells/src/cdc_fifo_gray.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_pkg.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_intf.sv
+  - rtl/third_party/pulp/pulp_apb/src/apb_cdc.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_pkg.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_demux_id_counters.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_intf.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_cdc_src.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_cdc_dst.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_cdc.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_atop_filter.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_demux_simple.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_id_prepend.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_mux.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_demux.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_err_slv.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_cut.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_multicut.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_fifo.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_id_remap.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_burst_splitter_gran.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_lite_to_apb.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_xbar_unmuxed.sv
+  - rtl/third_party/pulp/pulp_axi/src/axi_xbar.sv

@@ -1,0 +1,54 @@
+# OpenSoC
+
+OpenSoC 用 YAML 描述总线端口、时钟域、地址窗口和访问权限，生成 SystemVerilog 互连、顶层连线、软件地址表与仿真文件。支持 Verilator 和 Vivado/XSim。
+
+仓库自带 [AXI4 互连、AHB-Lite 和 APB3/4 桥、CDC 与数字复位逻辑](rtl/README.md)，以及运行示例所需的测试模型。CPU、实际存储器、业务外设、平台策略、板级实现和应用固件由[外部输入包](docs/INPUT_PACKAGE.md)提供。
+
+## 第一次运行
+
+从仓库根目录开始。以下三个示例互相独立，都可以在没有外部输入包的环境运行。
+
+| 想看什么 | 命令 | 结果 |
+| --- | --- | --- |
+| [如何描述和追加一个 APB4 外设](examples/first_ip/README.md) | `bash examples/first_ip/run.sh` | 在工作区的项目 YAML 中增加 `regs1`，打印新文件路径 |
+| [生成并运行双时钟互连](soc/configs/fabric.yaml) | `make soc-fabric` | 三种复位释放顺序，每种 1000 次数据访问，最后打印 `SOCGEN_FABRIC_PASS` |
+| [只规划端口和窗口](soc/configs/topology.yaml) | `make soc-run` | 输出 `SOCGEN_TOPOLOGY_PASS`，地址表位于 `build/socgen/generated/topology/generated/address_map.csv` |
+
+准备 Bash、Ruby 3、Python 3 和 GNU Make。默认仿真使用 Verilator 5、GCC 和 G++。运行以下命令检查工具及默认配置。
+
+```bash
+ruby tools/socgen/socgen.rb doctor
+ruby tools/socgen/socgen.rb list-ip
+make soc-generate
+make soc-verify
+make soc-regress
+```
+
+根目录 `list-ip` 显示 `entries=0` 符合预期，互连、桥和复位模块由生成器直接选用。`make soc-regress` 默认运行工具测试、检查器、[CDC/POR 专项测试](rtl/README.md#验证)和拓扑仿真。`make soc-fabric` 单独运行生成的互连。
+
+使用 Vivado 时，可先设置环境变量 `SOCGEN_VIVADO_SETTINGS` 指向本机 `settings64.sh`。工具已在 PATH 中时可直接执行两条 Make 命令。
+
+```bash
+source tools/env/vivado.sh
+socgen_vivado_env_check
+make soc-fabric SOCGEN_SIMULATOR=xsim
+make soc-regress SOCGEN_SIMULATOR=xsim
+```
+
+## 按任务阅读
+
+| 目标 | 从这里开始 |
+| --- | --- |
+| 从零开始、复用已有工程或新建 YAML | [首次接入](docs/FIRST_SOC.md) |
+| 区分框架自带文件和用户要补的文件 | [输入包接口](docs/INPUT_PACKAGE.md) |
+| 添加实例、注册新类型或变体、替换 CPU | [扩展和回归](docs/EXTEND_SOC.md) |
+| 了解互连、跨域和上电复位 | [基础 RTL 和验证范围](rtl/README.md) |
+| 选择仿真器、查看日志、执行 Vivado 综合 | [命令与输出](tools/socgen/README.md) |
+
+## 仓库布局
+
+- [soc/](soc/) 保存配置、基础清单和公共格式定义。[rtl/](rtl/) 保存互连和开源依赖。
+- [examples/](examples/) 保存独立输入包示例。[software/](software/) 保存通用测试程序和驱动接口。
+- [tools/socgen/](tools/socgen/) 保存生成器、命令行、仿真入口、回归和[离线 Kconfiglib](tools/socgen/vendor/kconfiglib/README.md)。
+- [sim/tb/](sim/tb/) 保存验证模型、协议监视器、记分板和自检用例。
+- `build/workspaces/` 是可重建的副本，清理前将项目修改及分配锁同步回外部工程。本机工具设置和许可留在环境变量或 `.local/`，生成物和报告放入 `build/` 或 `out/`。

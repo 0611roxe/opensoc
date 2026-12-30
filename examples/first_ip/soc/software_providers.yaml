@@ -1,0 +1,6 @@
+# Reuse the built-in register test. Keep an existing provider ID when merging.
+generic_register:
+  id: 1
+  driver: generic_register
+  test_adapter: register_rw
+  sources: [software/socgen/src/socgen_register.c]

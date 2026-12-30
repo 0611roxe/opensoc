@@ -1,0 +1,4 @@
+# Keep the upstream bytes and their recorded SHA-256 values.
+rtl/third_party/pulp/** -text
+rtl/third_party/pulp/common_cells/include/common_cells/assertions.svh whitespace=-blank-at-eol
+rtl/third_party/pulp/pulp_axi/src/axi_demux_id_counters.sv whitespace=-blank-at-eof

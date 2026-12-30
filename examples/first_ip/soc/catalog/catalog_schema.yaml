@@ -1,0 +1,25 @@
+# Allowed values for this single-type example. Merge with your platform's lists.
+schema: 1
+kind: socgen_ip_catalog_schema
+catalog_version: 2
+entry_schema: 2
+entry_versions: [1]
+entry_kinds: [peripheral]
+protocols: [apb4]
+interface_roles: [target]
+data_widths: [32]
+id_widths: [0]
+interrupt_triggers: [none]
+interrupt_roles: [none]
+cdc_capabilities: [supported]
+address_pools: [peripheral]
+clock_domains: [apb]
+provider_roles: [rtl, simulation, software]
+optional_provider_roles: []
+provider_catalog:
+  rtl: [scratch_regs]
+  simulation: [scratch_regs]
+  software: [generic_register]
+provider_adapters: [scratch_regs]
+parameter_types: [bool, integer, enum]
+system_roles: [peripheral]

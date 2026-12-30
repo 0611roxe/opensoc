@@ -1,0 +1,51 @@
+schema: 1
+name: ocn_generic_fabric_generated
+kind: rtl
+interfaces:
+  - { name: normalized_axi_fabric, protocol: axi4, direction: provider }
+clocks: [fabric]
+resets: [fabric]
+sources:
+  - rtl/bridges/ocn_ahb_lite_intf.sv
+  - rtl/bridges/ocn_apb3_intf.sv
+  - rtl/bridges/ocn_apb4_to_apb3_core.sv
+  - rtl/bridges/ocn_apb4_to_apb3.sv
+  - rtl/bridges/ocn_apb4_subsystem.sv
+  - rtl/bridges/ocn_apb3_subsystem.sv
+  - rtl/bridges/ocn_ahb_lite_to_axi_master_core.sv
+  - rtl/bridges/ocn_ahb_lite_to_axi_posted_write_core.sv
+  - rtl/bridges/ocn_ahb_lite_to_axi_master.sv
+  - rtl/bridges/ocn_axi_burst_limit.sv
+  - rtl/bridges/ocn_axi_transaction_fifo.sv
+  - rtl/bridges/ocn_axi_id_remap.sv
+  - rtl/bridges/ocn_axi_id_remap_7_to_5.sv
+  - rtl/bridges/ocn_axi_width_converter.sv
+  - rtl/bridges/ocn_axi_posted_write_upsizer_32_to_64.sv
+  - rtl/bridges/ocn_axi_to_axi_lite_single.sv
+  - rtl/bridges/ocn_axi_lite_zero_strobe_filter.sv
+  - rtl/bridges/ocn_axi_lite_apb4_island.sv
+  - rtl/bridges/ocn_axi_lite_apb4_cdc_island.sv
+  - rtl/bridges/ocn_axi_lite_apb4_multislave_cdc_island.sv
+  - rtl/bridges/ocn_axi_lite_apb3_multislave_cdc_island.sv
+  - rtl/bridges/ocn_axi_lite_to_ahb_lite.sv
+  - rtl/bridges/ocn_axi_to_ahb_lite_core.sv
+  - rtl/bridges/ocn_axi_to_ahb_lite_buffered_core.sv
+  - rtl/bridges/ocn_axi_to_ahb_lite.sv
+  - rtl/core/ocn_cfg_pkg.sv
+  - rtl/core/ocn_cfg_axi_lite.sv
+  - rtl/core/ocn_axi_master_status.sv
+  - rtl/core/ocn_axi_ingress_cdc.sv
+  - rtl/core/ocn_axi_source_isolation.sv
+  - rtl/core/ocn_axi_command_gate.sv
+  - rtl/core/ocn_axi_management_split.sv
+  - rtl/core/ocn_axi_target_qos_admission.sv
+  - rtl/core/ocn_axi_write_sanitizer.sv
+  - rtl/core/ocn_acl_region_policy.sv
+  - rtl/core/ocn_axi_err_slv.sv
+  - rtl/core/ocn_axi_access_filter.sv
+  - rtl/core/ocn_axi_id_width_adapter.sv
+  - rtl/core/ocn_shared_xbar.sv
+  - rtl/core/ocn_axi_path_telemetry.sv
+  - rtl/core/ocn_multiclock_xbar.sv
+  - rtl/core/ocn_cfg_multiclock_xbar.sv
+  - rtl/platform/system/ocn_reset_sync.sv

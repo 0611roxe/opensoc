@@ -1,0 +1,106 @@
+# 首次接入一个 SoC
+
+[返回首页](../README.md) · [外部输入包](INPUT_PACKAGE.md) · [后续扩展](EXTEND_SOC.md)
+
+| 你现在有什么 | 从哪里开始 | 能验证什么 |
+| --- | --- | --- |
+| 只有 OpenSoC | [无 IP 拓扑](#无-ip-拓扑) | 生成代码、地址和连接约定、仿真检查 |
+| 想验证生成后的真实总线传输 | [互连与复位](../rtl/README.md#验证) | AXI 跨域、管理窗口、数据读写及 APB4 桥 |
+| 想学怎么写 YAML 和注册外设 | [第一个外设](../examples/first_ip/README.md) | 在工作区登记类型、追加实例、查看 YAML |
+| 有 RTL，缺平台或软件 | 对照[完整输入清单](INPUT_PACKAGE.md#完整工程需要哪些输入)准备外部包 | 先核对协议、端口和依赖 |
+| 有完整输入包和平台 | [创建工作区](#创建完整工程工作区) | 复用或创建项目、生成和运行固件 |
+
+## 无 IP 拓扑
+
+在 OpenSoC 根目录执行。需要 Ruby 3、GNU Make、Verilator 5 和 C++ 编译工具。使用 XSim 的方法见[首页](../README.md)。
+
+```bash
+ruby tools/socgen/socgen.rb doctor
+ruby tools/socgen/socgen.rb list-ip
+make soc-run SOCGEN_CONFIG=soc/configs/topology.yaml
+cat build/socgen/generated/topology/generated/address_map.csv
+```
+
+根目录中 `entries=0` 符合预期。[示例 YAML](../soc/configs/topology.yaml) 使用 `topology_only`，没有 IP 清单。查看 `window_a` 和 `window_b`，地址区间左闭右开，窗口大小为 `end - start`。尝试其他地址时，先复制一份配置到 `build/`，用 `SOCGEN_CONFIG` 指向副本。保持区域访问权限、路径、桥接协议和宽度匹配，`software.image_base` 应落在有效窗口内。
+
+## 验证基础互连
+
+从 OpenSoC 根目录执行。这里使用仓库的[基础配置](../soc/configs/project_base.yaml)、[互连示例](../soc/configs/fabric.yaml)和仿真模型，无需 CPU 或固件。
+
+```bash
+make soc-cdc-por
+make soc-fabric
+cat build/socgen/generated/fabric/generated/connectivity.csv
+```
+
+核对 `core` 到 `boot_memory` 的 AXI 跨域路径和 `registers` 的 APB4 桥。具体测试范围见[基础 RTL](../rtl/README.md#验证)。
+
+## 练习注册外设
+
+在 OpenSoC 根目录执行，只需 Bash、Ruby 3、Python 3 和 GNU Make。
+
+```bash
+bash examples/first_ip/run.sh
+```
+
+在这个独立工作区中应看到 `entries=1`、新增的 `regs1` 和 `FIRST_IP_PASS`。按[示例说明](../examples/first_ip/README.md)查看输入文件和修改结果。以上练习都可以独立完成。下面的完整工程流程需要用户提供平台和实现，不能把拓扑 YAML 或外设练习直接当作可启动的工程。
+
+## 创建完整工程工作区
+
+从 OpenSoC 根目录开始，后续命令在同一 Bash 会话执行。将 `SOCGEN_INPUTS` 设为自己的[外部包](INPUT_PACKAGE.md)绝对路径。`soc/` 应直接位于该路径下。仅有 `soc/` 目录只能满足复制工具的入口检查。
+
+工作区需要 Python 3。运行固件还需 RISC-V 交叉工具链，支持 `riscv-none-elf-` 或 `riscv64-unknown-elf-` 前缀。加载环境前可设置 `SOCGEN_RISCV_TOOLCHAIN_BIN`，或把工具添加到 `PATH`。
+
+```bash
+framework=$PWD
+source tools/env/verilator.sh
+make soc-workspace SOCGEN_INPUTS="${SOCGEN_INPUTS:?请先设置完整输入包的绝对路径}" SOCGEN_WORKSPACE=first &&
+  cd build/workspaces/first
+ruby tools/socgen/socgen.rb list-ip
+ls soc/catalog/cores/ soc/platform_profiles/
+```
+
+工作区名称已被占用时请选择新名称，并相应修改 `cd` 路径。创建失败时先修复输入，确认当前目录正确后再继续。`list-ip` 列出外设和内存类型，CPU provider 来自外部核条目的 `type`。平台名来自平台文件的 `name`，排除通用的 `profile_schema.yaml`。
+
+## 选择或创建项目
+
+**已有项目**可直接使用工作区里 `soc/projects/` 下的 schema 2 YAML。若项目已有分配锁，请按[后续流程](EXTEND_SOC.md)恢复锁并审查变化，再执行生成。
+
+**新建项目**时，如果平台提供 `project_template`，按核条目和平台定义设置 `SOCGEN_CORE` 与 `SOCGEN_PLATFORM`。下例会创建 `my_soc.yaml`，已有同名文件时会停止。
+
+```bash
+ruby tools/socgen/socgen.rb init --name my_soc --out soc/projects/my_soc.yaml \
+  --platform "${SOCGEN_PLATFORM:?请指定平台名}" --core "${SOCGEN_CORE:?请指定核 provider}"
+```
+
+如果平台没有初始化配方，请按[项目字段](INPUT_PACKAGE.md#项目字段)手写 YAML 或复制同平台项目。核对启动地址和复位向量、存储器、时钟域、平台要求的角色、固件 ABI 和结束邮箱。
+
+## 生成、校验和仿真
+
+把 `my_soc` 换成所选 YAML 的文件主名。以下命令用于首次分配，`soc-generate` 和 `soc-run` 都会写入分配锁。
+
+```bash
+name=my_soc
+project="soc/projects/$name.yaml"
+lock="build/socgen/locks/$name.yaml"
+ruby tools/socgen/socgen.rb validate --project "$project" --lock "$lock"
+make soc-generate SOCGEN_PROJECT="$project"
+make soc-verify SOCGEN_PROJECT="$project"
+cat "build/socgen/generated/$name/generated/address_map.csv"
+make soc-run SOCGEN_PROJECT="$project" SOCGEN_SIMULATOR=verilator
+cat "build/socgen/runs/${name}_verilator/result.tsv"
+```
+
+`validate` 检查项目可否解析。`soc-generate` 写地址与 IRQ 分配锁，生成顶层、文件清单和软件描述。`soc-verify` 核对已有输出及输入摘要。`soc-run` 在单独的运行目录重新生成、编译固件并仿真。核对 `status` 为 `PASS`，再检查结束邮箱和事务统计。XSim 复测见[命令参考](../tools/socgen/README.md#可选工作流)。
+
+## 保存首次基线
+
+通过验证后，将项目 YAML 和锁保存到可写的外部输入包。已有同名文件时先核对差异。工作区的 `build/` 可能被清理。
+
+```bash
+mkdir -p "$SOCGEN_INPUTS/soc/projects" "$SOCGEN_INPUTS/locks"
+cp -i "$project" "$SOCGEN_INPUTS/$project"
+cp -i "$lock" "$SOCGEN_INPUTS/locks/$name.yaml"
+```
+
+这里约定用外部包的 `locks/` 持久化锁，后续创建工作区时[显式恢复](EXTEND_SOC.md)。保留对应的实现和软件版本，便于比较后续地址和中断分配。

@@ -1,0 +1,41 @@
+schema: 2
+kind: peripheral
+type: scratch_regs
+version: 1
+system_roles: [peripheral]
+instances: { min: 0, max: 16 }
+interface:
+  role: target
+  protocols: [apb4]
+  data_widths: [32]
+  id_widths: [0]
+  default_protocol: apb4
+  default_data_width: 32
+  default_id_width: 0
+address: { pool: peripheral, default_size: 4096, alignment: 4096, aliases: false, discrete_windows: false }
+region: { kind: mmio, cacheable: false, executable: false, idempotent: false }
+interrupts: { count: 0, trigger: none, role: none, optional: true }
+clocking: { allowed_domains: [apb], target_local_cdc: supported }
+parameters: {}
+dependencies: []
+conflicts: []
+implementation:
+  software_adapter: generic_register
+  default_variant: default
+  variants:
+    default:
+      providers: { rtl: scratch_regs, simulation: scratch_regs }
+      source_bundle: scratch_regs
+  adapter_contract:
+    adapter: scratch_regs
+    abi: 1
+    provider_class: typed_apb4_registers
+    composition: basic
+    bus_endpoints: [{ name: regs, role: target }]
+    clock_roles: [bus]
+    reset_roles: [bus]
+    clock_defaults: { bus: instance }
+    reset_defaults: { bus: instance }
+    interrupt_outputs: []
+    external_ports: []
+    default_connections: []
