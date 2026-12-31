@@ -81,6 +81,8 @@ make soc-sim SOCGEN_SEED=42
 
 完整工程的 Make 生成流程先在临时目录校验候选生成物并重放，再替换已有生成物并提交候选分配锁。发布过程报错时恢复原输出。单独使用 Python 的 `lock` 命令会直接写入锁，审查分配请使用 `diff` 或 `resolve`。选定完整工程后，`make soc-test` 会在临时副本中测试首次发布、故障回滚和成功替换，无需运行仿真器。
 
+完整工程的固件输入包括启动文件、源码、显式头文件和本地递归引用。依赖扫描器支持字面量 `#include`、汇编 `.include` 和二进制 `.incbin`，并跳过注释。带引号的本地引用应在工程目录内。扫描器不执行条件预处理，条件分支中出现的本地引用也需要能解析。修改这些文件后重新运行 `make soc-generate` 和 `make soc-build`。
+
 ## 从 YAML 核对互连配置
 
 1. `base_config` 相对于声明它的 YAML 文件解析，继承链中的基础文件应位于仓库或工作区内。子配置逐层合并字典，列表整体替换。可在 `normalized.yaml` 中查看合并和校验后的配置。
@@ -148,6 +150,7 @@ YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列�
 
 | 要查看或修改的功能 | 代码入口 |
 | --- | --- |
+| 编辑项目、检查路径与连接图 | [CLI](lib/cli/project.py)、[目录和互连报告](lib/cli/project_reports.py) |
 | 解析工程、检查平台和实例约束 | [工程解析](lib/project/project_resolver.py)、[输入模型](lib/project/project_model.py)、[合同校验](lib/project/project_contracts.py) |
 | 分配地址和 IRQ、审查锁差异 | [工程请求与稳定编号](lib/project/project_allocation.py)、[地址](lib/project/address_allocator.py)、[中断](lib/project/interrupt_allocator.py)、[分配锁](lib/project/allocation_lock.py) |
 | 连接主端口、目标、APB 岛和实例 | [互连布局与中断路由](lib/project/project_layout.py)、[实现选择与时钟复位绑定](lib/project/project_providers.py) |
@@ -157,8 +160,10 @@ YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列�
 | 核对生成前的拓扑 | [输入解析](lib/compiler/input_resolution.py)、[端口和时钟域](lib/compiler/endpoint_resolution.py)、[地址窗口和中断](lib/compiler/address_map.py)、[总线路径](lib/compiler/fabric_paths.py) |
 | 检查端口编号和规划结果 | [资源编号](lib/project/resource_allocator.py)、[适配器选择](lib/planning/capability_planner.py)、[拓扑计划](lib/planning/topology_planner.py)、[中间表示构建](lib/compiler/soc_ir.py)、[中间表示校验](lib/compiler/resolved_ir.py) |
 | 修改仿真参数、主从设备绑定 | [运行参数](lib/contracts/verification_settings.py)、[公共字段](lib/providers/fragment.py)、[主设备](lib/providers/masters/fragment.py)、[目标设备](lib/providers/targets/fragment.py) |
-| 生成互连与流量测试 | [顶层](lib/emitters/typed_chain_emitter.py)、[端口适配](lib/emitters/typed_chain_endpoints.py)、[流量与复位](lib/emitters/typed_chain_smoke.py) |
-| 调整工程仿真 | [固件测试平台](lib/emitters/project_simulation_emitter.py)、[外部 AXI 驱动](lib/emitters/external_axi_simulation.py)、[时钟、端口与存储器绑定](lib/emitters/simulation_bindings.py) |
+| 生成互连与流量测试 | [顶层](lib/emitters/typed_chain_emitter.py)、[端口适配](lib/emitters/typed_chain_endpoints.py)、[流量路径选择](lib/emitters/typed_chain_runtime.py)、[测试平台](lib/emitters/typed_chain_smoke.py) |
+| 生成 SoC 顶层与复位逻辑 | [顶层连接](lib/emitters/project_top_emitter.py)、[复位同步与 CPU 中断跨域](lib/emitters/project_clocks.py)、[时钟域顺序](lib/contracts/clock_domains.py) |
+| 生成固件和驱动 | [软件入口](lib/emitters/software_emitter.py)、[设备与自测表](lib/emitters/software_devices.py)、[运行时配置驱动](lib/emitters/configuration_driver.py)、[软件依赖](lib/artifacts/software_dependencies.py) |
+| 调整工程仿真 | [固件测试平台](lib/emitters/project_simulation_emitter.py)、[活动与主端口检查](lib/emitters/simulation_observers.py)、[外部 AXI 驱动](lib/emitters/external_axi_simulation.py)、[时钟、端口与存储器绑定](lib/emitters/simulation_bindings.py) |
 | 调整 RTL、软件或报告 | [规划器](lib/planning/)、[结构生成](lib/compiler/structural_emission_service.py)、[软件和报告生成](lib/compiler/artifact_emission_service.py)、[模板](lib/emitters/) |
 | 检查生成物、回放与发布失败 | [生成清单](lib/compiler/generation_manifest.py)、[输出摘要与回放](lib/compiler/generation_metadata.py)、[工程发布与回滚](lib/cli/project_publication.py) |
 | 检查编译和仿真 | [工作目录检查](runtime/output_paths.py)、[运行脚本](runtime/)、[共用测试模块](../../sim/tb/) |

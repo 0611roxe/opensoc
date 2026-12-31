@@ -61,6 +61,28 @@ make soc-build soc-sim SOCGEN_CONFIG=build/narrow_apb.yaml
 
 检查日志中的 `SOCGEN_TYPED_CHAIN_RUNTIME_PASS master=core target=registers` 和 `SOCGEN_FABRIC_PASS`。仿真在三种上电复位顺序下分别读写寄存器。要用 XSim 复测，先执行 `source tools/env/vivado.sh`，再运行 `make soc-build soc-sim SOCGEN_CONFIG=build/narrow_apb.yaml SOCGEN_SIMULATOR=xsim`。
 
+## 验证 AXI ID 位宽适配
+
+下面用框架自带的互连发起 16 轮读写。主端 ID 从 3 位扩宽到互连的 5 位，目标端通过有状态重映射将 5 位压缩到 3 位，并在响应时恢复 ID。测试驱动优先选用 ID 位宽与互连一致的主端，也支持已规划 ID 适配的同数据位宽 AXI4 主端。
+
+```bash
+source tools/env/verilator.sh
+mkdir -p build
+cat > build/id_widths.yaml <<'YAML'
+base_config: ../soc/configs/project_base.yaml
+name: id_widths
+masters:
+  - { index: 0, name: core, protocol: axi4, data_width: 32, id_width: 3,
+      clock_domain: fabric, security: secure }
+targets:
+  boot_memory: { id_width: 3 }
+verification: { runtime_iterations: 16 }
+YAML
+make soc-run SOCGEN_CONFIG=build/id_widths.yaml
+```
+
+主端和目标端日志应分别列出 `axi_id_adapter_3_to_5` 和 `axi_id_adapter_5_to_3`，随后出现 `SOCGEN_TYPED_CHAIN_RUNTIME_PASS`。该例验证顺序读写，不覆盖多 ID 并发和重映射表饱和。
+
 ## 练习注册外设
 
 在 OpenSoC 根目录执行，只需 Bash、Python 3.10+、PyYAML 和 GNU Make。
