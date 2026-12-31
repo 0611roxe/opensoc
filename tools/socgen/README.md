@@ -60,6 +60,12 @@ make soc-sim SOCGEN_SEED=42
 
 也可以用 `make soc-run SOCGEN_SEED=1` 完成首轮仿真，然后直接执行 `make soc-sim SOCGEN_SEED=42`。完整工程修改分配前请先[审查差异](../../docs/EXTEND_SOC.md#3-在更新锁之前审查差异)。
 
+### 互连流量测试
+
+在 `typed_fabric` 配置中，`verification.runtime_region` 选择测试的地址区域。默认的 `sequential` 模式支持[直连 APB 寄存器读写](../../docs/FIRST_SOC.md#读写直连-apb-寄存器)。`outstanding_read` 和 `outstanding_write` 使用 AXI 目标，`runtime_window` 不能超过主设备对应的读写并发上限。这两种模式与管理窗口启动流程互斥。
+
+`write_protocol` 会故意发出错误的 `WLAST` 来检查写事务。请在测试主设备的 `performance` 中设置 `write_sanitizer_enable: true`，并保持 `max_write_outstanding: 1`。主设备直连时，测试驱动与互连共用时钟。只有入口路径包含 `axi_ingress_cdc` 时才能使用独立的驱动时钟。
+
 ## 复用与重新编译
 
 | 改动 | 建议命令 | 复用条件 |

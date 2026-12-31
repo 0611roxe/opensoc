@@ -136,29 +136,21 @@ def emit_smoke(
     performance_target_cdc = performance_runtime and any(
         "axi_target_cdc" in plan["target_adapters"] for plan in target_plans
     )
-    if has_value(management.get("enabled", False)):
-        management_master_names = management["authorized_masters"]
-    else:
-        management_master_names = []
-
-    def render_management_async_master_name(plan):
-        endpoint = masters[plan["id"]]
-        if endpoint["name"] not in management_master_names:
-            return None
-        if "axi_ingress_cdc" not in plan["ingress_adapters"]:
-            return None
-        return endpoint["name"]
-
-    management_async_master_names = [
-        entry
-        for entry in (render_management_async_master_name(plan) for plan in master_plans)
-        if entry is not None and entry is not False
-    ]
     management_runtime = management.get("enabled", False) is True
-    if has_value(management_runtime):
-        fabric_reset = "fabric_rst_n"
-    else:
-        fabric_reset = "rst_n"
+    fabric_reset = "fabric_rst_n" if management_runtime else "rst_n"
+    management_masters = management["authorized_masters"] if management_runtime else []
+    # The master port and traffic driver must use the same clock. Only a
+    # planned ingress CDC can decouple either one from the fabric clock.
+    master_domains = {}
+    for plan in master_plans:
+        master_id = plan["id"]
+        domain = ("clk", fabric_reset)
+        if "axi_ingress_cdc" in plan["ingress_adapters"]:
+            if masters[master_id]["name"] in management_masters:
+                domain = ("management_clk", "management_rst_n")
+            elif performance_runtime:
+                domain = ("runtime_source_clk", fabric_reset)
+        master_domains[master_id] = domain
     top_ports = [
         ".fabric_clk_i(clk)",
         f".fabric_rst_ni({stringify(fabric_reset)})",
@@ -209,16 +201,7 @@ def emit_smoke(
                 f"master_{stringify(id_)}_endpoint", endpoint["data_width"], endpoint["id_width"]
             )
         )
-        if endpoint["name"] in management_async_master_names:
-            endpoint_clock = "management_clk"
-        elif has_value(performance_runtime):
-            endpoint_clock = "runtime_source_clk"
-        else:
-            endpoint_clock = "clk"
-        if endpoint["name"] in management_async_master_names:
-            endpoint_reset = "management_rst_n"
-        else:
-            endpoint_reset = fabric_reset
+        endpoint_clock, endpoint_reset = master_domains[id_]
         top_ports.extend(
             [
                 f".master_{stringify(id_)}_clk_i({stringify(endpoint_clock)})",
@@ -302,18 +285,14 @@ $finish;
         if not has_value(runtime_master):
             fail_emit("typed runtime requires one native fabric-width AXI master")
         master_id = runtime_master["id"]
+        if protocol_runtime and "axi_write_sanitizer" not in runtime_master["ingress_adapters"]:
+            fail_emit(
+                f"write_protocol injects malformed AXI writes and requires "
+                f"master {master_id}.performance.write_sanitizer_enable=true"
+            )
         master_index = index_of(master_plans, runtime_master)
-        management_async_runtime = masters[master_id]["name"] in management_async_master_names
-        if has_value(management_async_runtime):
-            runtime_clock = "management_clk"
-        elif has_value(performance_runtime):
-            runtime_clock = "runtime_source_clk"
-        else:
-            runtime_clock = "clk"
-        if has_value(management_async_runtime):
-            runtime_reset = "management_rst_n"
-        else:
-            runtime_reset = fabric_reset
+        runtime_clock, runtime_reset = master_domains[master_id]
+        management_async_runtime = runtime_clock == "management_clk"
         selected_region = runtime_profile.get("runtime_region")
         if has_value(selected_region):
             runtime_region = next(
@@ -679,7 +658,7 @@ $finish;
             map(stringify, [f"  {line}" for line in clock_reset_declarations.splitlines(True)])
         ),
         runtime_source_clock="  logic runtime_source_clk = 1'b0;\n  always #1 runtime_source_clk = ~runtime_source_clk;"
-        if has_value(performance_runtime)
+        if any(clock == "runtime_source_clk" for clock, _ in master_domains.values())
         else "",
         runtime_target_clock="  logic runtime_target_clk = 1'b0;\n  always #7 runtime_target_clk = ~runtime_target_clk;"
         if has_value(performance_target_cdc)

@@ -20,6 +20,48 @@ from socgen.tests.helpers import csv_rows, make_directory, run_command, temporar
 
 
 class TestBuiltinFabric(unittest.TestCase):
+    def test_runtime_clock_follows_master_ingress(self):
+        with temporary() as tmp:
+            base = "soc/configs/project_base.yaml"
+            master = read_yaml_file(base)["masters"][0]
+            config = Path(tmp) / "runtime.yaml"
+            output = Path(tmp) / "products"
+            doc = {
+                "base_config": os.path.relpath(base, tmp),
+                "name": "runtime",
+                "masters": [master],
+                "verification": {"runtime_mode": "outstanding_read"},
+            }
+            args = (
+                sys.executable,
+                "tools/socgen/socgen.py",
+                "--config",
+                str(config),
+                "--out",
+                str(output),
+            )
+            for domain, clock in (("fabric", "clk"), ("ahb", "runtime_source_clk")):
+                with self.subTest(domain=domain):
+                    master["clock_domain"] = domain
+                    config.write_text(yaml_text(doc))
+                    log, status = run_command(*args)
+                    self.assertEqual(status, 0, log)
+                    smoke = (output / "generated/runtime_typed_chain_smoke.sv").read_text()
+                    self.assertIn(f".master_core_clk_i({clock})", smoke)
+                    self.assertIn(
+                        f".clk_i({clock}), .rst_ni(rst_n), .axi(master_core_endpoint)", smoke
+                    )
+                    self.assertEqual("logic runtime_source_clk" in smoke, domain != "fabric")
+            doc["verification"]["runtime_mode"] = "write_protocol"
+            config.write_text(yaml_text(doc))
+            log, status = run_command(*args)
+            self.assertNotEqual(status, 0)
+            self.assertIn("write_sanitizer_enable=true", log)
+            master["performance"] = {"write_sanitizer_enable": True}
+            config.write_text(yaml_text(doc))
+            log, status = run_command(*args)
+            self.assertEqual(status, 0, log)
+
     def test_direct_apb_runtime_on_wide_fabric(self):
         with temporary() as tmp:
             config = Path(tmp) / "narrow.yaml"
