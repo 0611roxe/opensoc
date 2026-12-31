@@ -2,6 +2,8 @@
 # Generate, build and run any registered project through the common contract.
 set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 simulator=${1:?usage: run_project_boot.sh SIMULATOR PROJECT OUTPUT LOCK [SEED [GENERATED WORK]]}
 project=${2:?missing PROJECT}
 out=${3:?missing OUTPUT}
@@ -47,7 +49,7 @@ finish_project() {
   exit "$status"
 }
 trap finish_project EXIT
-if ! ruby "$repo_root/tools/socgen/socgen.rb" generate --update-lock --replace \
+if ! "$PYTHON" "$repo_root/tools/socgen/socgen.py" generate --update-lock --replace \
   --project "$project" --lock "$lock" --out "$generated" >"$out/generate.log" 2>&1; then
   tail -n 20 "$out/generate.log" >&2
   exit 1
@@ -66,26 +68,22 @@ if [[ $work != "$out/simulation" ]]; then
   cp -a --reflink=auto "$work" "$out/simulation"
   rm -f "$out/simulation/.socgen-project"
 fi
-ruby "$repo_root/tools/socgen/artifacts/organize_project_output.rb" "$out" "$project" "$generated" >"$out/organize.log" 2>&1
+"$PYTHON" "$repo_root/tools/socgen/artifacts/organize_project_output.py" "$out" "$project" "$generated" >"$out/organize.log" 2>&1
 mv "$out/organize.log" "$out/audit/organize.log"
-ruby -ryaml -rdigest -rcsv -e '
-  out, project, lock, simulator = ARGV
-  rows = CSV.read(File.join(out, "simulation/result.tsv"), col_sep: "\t")
-  data = rows.drop(1).to_h
-  abort "missing shared runner PASS" unless data.fetch("status") == "PASS"
-  config = YAML.safe_load_file(File.join(out, "contracts/simulation_contract.yaml")).fetch("config")
-  artifacts = {
-    "project_sha256" => project, "allocation_lock_sha256" => lock,
-    "resolved_ir_sha256" => File.join(out, "config/resolved_ir.yaml"),
-    "design_top_sha256" => File.join(out, "rtl", "#{config}_design_top.sv"),
-    "firmware_sha256" => File.join(out, "simulation/firmware/firmware.elf")
-  }
-  artifacts.each { |field, path| rows << [field, File.file?(path) ? Digest::SHA256.file(path).hexdigest : "none"] }
-  rows << ["threads", "2"] if simulator == "xsim"
-  CSV.open(File.join(out, ".result.pending.tsv"), "w", col_sep: "\t") { |csv| rows.each { |row| csv << row } }
+"$PYTHON" -c '
+import csv,sys,hashlib,yaml
+from pathlib import Path
+out,project,lock=map(Path,sys.argv[1:4])
+with (out/"simulation/result.tsv").open() as f:rows=list(csv.reader(f,delimiter="\t"))
+if dict(rows[1:]).get("status")!="PASS":sys.exit("missing shared runner PASS")
+config=yaml.safe_load((out/"contracts/simulation_contract.yaml").read_text())["config"]
+files={"project_sha256":project,"allocation_lock_sha256":lock,"resolved_ir_sha256":out/"config/resolved_ir.yaml","design_top_sha256":out/"rtl"/(config+"_design_top.sv"),"firmware_sha256":out/"simulation/firmware/firmware.elf"}
+for field,path in files.items():rows.append([field,hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "none"])
+if sys.argv[4]=="xsim":rows.append(["threads","2"])
+with (out/".result.pending.tsv").open("w") as f:csv.writer(f,delimiter="\t",lineterminator="\n").writerows(rows)
 ' "$out" "$project" "$lock" "$simulator"
 stage=layout_verify
-ruby "$repo_root/tools/socgen/artifacts/verify_project_output_layout.rb" "$out" --pending >"$out/audit/layout_verify.log" 2>&1
+"$PYTHON" "$repo_root/tools/socgen/artifacts/verify_project_output_layout.py" "$out" --pending >"$out/audit/layout_verify.log" 2>&1
 mv "$out/.result.pending.tsv" "$out/result.tsv"
 printf 'PASS\n' >"$out/PASS"
 printf 'SOCGEN_PROJECT_BOOT_%s_PASS %s\n' "${simulator^^}" "$(awk -F '\t' '$1 == "marker" { print $2 }' "$out/result.tsv")"

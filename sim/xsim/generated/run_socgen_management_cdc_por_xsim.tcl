@@ -32,7 +32,8 @@ foreach raw_line [split $filelist_text "\n"] {
 }
 exec xvlog --sv --relax -d XSIM -d COMMON_CELLS_ASSERTS_OFF \
   -work xil_defaultlib {*}$compile_args
-set top [exec ruby -ryaml -e {print "socgen_#{YAML.safe_load_file(ARGV.fetch(0)).fetch('name')}_typed_chain_smoke"} [file join $generated_out normalized.yaml]]
+set python [expr {[info exists ::env(PYTHON)] ? $::env(PYTHON) : "python3"}]
+set top [exec $python -c {import sys,yaml; print("socgen_" + yaml.safe_load(open(sys.argv[1]))["name"] + "_typed_chain_smoke")} [file join $generated_out normalized.yaml]]
 exec xelab --mt 2 --standalone --timescale 1ns/1ps \
   -s socgen_management_cdc_por_sim \
   xil_defaultlib.$top

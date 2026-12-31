@@ -2,6 +2,18 @@
 
 在 OpenSoC 根目录运行 `make help` 可以看到命令、当前 YAML 和输出目录。工具测试、拓扑、CDC/POR 和互连示例可直接执行。带处理器和固件的完整工程需要先[创建工作区](../../docs/FIRST_SOC.md#创建完整工程工作区)，再从工作区根目录执行。下文 `soc/projects/my_soc.yaml` 和矩阵路径均为用户输入示例。
 
+## Python 入口
+
+从仓库根目录或工作区执行。使用 [requirements.txt](../../requirements.txt) 安装 PyYAML 后，运行 `python3 tools/socgen/socgen.py --help` 查看工程命令，或用 `python3 tools/socgen/socgen.py generate --help` 查看单个命令。以下示例只生成和校验独立配置。
+
+```bash
+python3 tools/socgen/socgen.py --config soc/configs/fabric.yaml --check
+python3 tools/socgen/socgen.py --config soc/configs/fabric.yaml --out build/socgen/generated/fabric
+python3 tools/socgen/socgen.py --verify build/socgen/generated/fabric
+```
+
+`make soc-test` 用 Python 标准库 `unittest` 在 `tools/socgen/tests/` 中发现用例。未选定完整工程时跳过需要外部输入包的发布回滚测试。`make soc-regress` 还会执行硬件仿真。检查两个已生成目录的解析结果、文件清单和接口契约时，执行 `python3 tools/socgen/artifacts/socgen_semantic_compare.py 目录A 目录B --report build/socgen/compare.json`。
+
 ## 选择入口
 
 | 命令 | 用途 |
@@ -59,7 +71,7 @@ make soc-sim SOCGEN_SEED=42
 
 `soc-sim` 遇到输入摘要、工具版本、分配锁或构建记录不匹配时停止。`soc-build` 和 `soc-run` 在模型仍有效时打印 `SOCGEN_BUILD_REUSED`。完整工程的 `build_result.tsv` 记录构建时的 `firmware_cache_status` 和 `compile_cache_status`。直接复用已有目录时这份记录保持原样。模型从运行目录读取固件，单独修改固件源码时可以复用未变化的 RTL 模型。
 
-完整工程的 Make 生成流程先在临时目录校验候选生成物并重放，再替换已有生成物并提交候选分配锁。发布过程报错时恢复原输出。单独使用 Ruby 的 `lock` 命令会直接写入锁，审查分配请使用 `diff` 或 `resolve`。选定完整工程后，`make soc-test` 会在临时副本中测试首次发布、故障回滚和成功替换，无需运行仿真器。
+完整工程的 Make 生成流程先在临时目录校验候选生成物并重放，再替换已有生成物并提交候选分配锁。发布过程报错时恢复原输出。单独使用 Python 的 `lock` 命令会直接写入锁，审查分配请使用 `diff` 或 `resolve`。选定完整工程后，`make soc-test` 会在临时副本中测试首次发布、故障回滚和成功替换，无需运行仿真器。
 
 ## 检查结果
 
@@ -104,11 +116,11 @@ make soc-synth SOCGEN_PROJECT=soc/projects/my_soc.yaml FPGA_PART=xcku5p-ffvb676-
 
 | 现象 | 首先检查 |
 | --- | --- |
-| `ruby: not found` | 用 `ruby -v` 确认 Ruby 3 已加入当前终端的 `PATH` |
+| `No module named yaml` | 在[独立环境](../../README.md#第一次运行)安装 `requirements.txt`，并确认 Make 和直接调用的脚本使用相同的 Python |
 | `entries=0` 或找不到平台 | 框架根目录的类型列表预期为空。若在工作区，检查输入包的 Catalog 和平台文件是否齐全 |
 | `SOCGEN-E422` | 类型、实现变体、适配器名、ABI 版本和协议是否匹配 |
 | `SOCGEN-E424` | 软件和硬件输入、生成输出及分配锁是否一致。先用 `diff --project FILE --lock FILE` 审查 |
 | `SOCGEN-E428` | 软件适配器名、唯一 ID 和驱动清单是否匹配 |
 | 固件或仿真失败 | 工具链前缀、启动地址、编译顺序、时钟复位、邮箱与监视器计数 |
 
-[命令行](socgen.rb)调用[工程解析](lib/project/)、[目录校验](lib/catalog/)、[规划器](lib/planning/)和[生成模板](lib/emitters/)。按问题可分别查看 [IP 清单与集成配置](lib/compiler/manifest_loader.rb)、[地址分配锁与差异](lib/project/allocation_lock.rb)、[工程发布与回滚](lib/cli/project_publication.rb)以及[工作目录检查](runtime/output_paths.rb)。仿真入口在 [runtime/](runtime/)，共用测试模块在 [sim/tb/](../../sim/tb/)。
+[命令行](socgen.py)调用[工程解析](lib/project/)、[目录校验](lib/catalog/)、[规划器](lib/planning/)和[生成模板](lib/emitters/)。按问题可分别查看 [IP 清单与集成配置](lib/compiler/manifest_loader.py)、[地址分配锁与差异](lib/project/allocation_lock.py)、[工程发布与回滚](lib/cli/project_publication.py)以及[工作目录检查](runtime/output_paths.py)。仿真入口在 [runtime/](runtime/)，共用测试模块在 [sim/tb/](../../sim/tb/)。

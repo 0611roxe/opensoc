@@ -7,7 +7,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-FRAMEWORK = ('Makefile', 'rtl', 'sim', 'soc', 'software', 'tools')
+FRAMEWORK = ('Makefile', 'requirements.txt', 'rtl', 'sim', 'soc', 'software', 'tools')
 INPUTS = ('soc', 'rtl', 'software', 'sim', 'fpga', 'tools/cores', 'tools/ips',
           'tools/platforms', 'tools/socgen/lib/providers/targets')
 IGNORE = {'.git', '.local', '.baseline_snapshot', 'build', 'out', '__pycache__'}

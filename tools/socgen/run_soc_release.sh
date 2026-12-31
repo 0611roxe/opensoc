@@ -2,6 +2,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 project=''
 allocation_lock=''
 out=''
@@ -78,7 +80,7 @@ if ! command -v vivado >/dev/null 2>&1 && [[ -n $vivado_settings ]]; then
   source "$vivado_settings"
 fi
 
-command -v ruby >/dev/null 2>&1 || { echo 'ruby not found on PATH' >&2; exit 2; }
+command -v "$PYTHON" >/dev/null 2>&1 || { echo 'Python not found on PATH' >&2; exit 2; }
 command -v verilator >/dev/null 2>&1 || { echo 'verilator not found on PATH' >&2; exit 2; }
 if ! command -v riscv-none-elf-gcc >/dev/null 2>&1 &&
    ! command -v riscv64-unknown-elf-gcc >/dev/null 2>&1 && [[ -z ${CC:-} ]]; then
@@ -172,15 +174,13 @@ copy_if_present() {
 
 sanitize_text() {
   [[ $# -gt 0 ]] || return 0
-  ruby -e '
-    repo, work, *files = ARGV
-    files.each do |file|
-      next unless File.file?(file)
-      text = File.binread(file)
-      text = text.gsub(work, "${SOCGEN_WORK_ROOT}").gsub(repo, "${SOCGEN_REPO_ROOT}")
-      File.binwrite(file, text)
-    end
-  ' "$repo_root" "$work" "$@"
+  "$PYTHON" -c '
+from pathlib import Path
+import sys
+repo,work,*files=sys.argv[1:]
+for file in map(Path,files):
+    if file.is_file():file.write_bytes(file.read_bytes().replace(work.encode(),b"${SOCGEN_WORK_ROOT}").replace(repo.encode(),b"${SOCGEN_REPO_ROOT}"))
+' "$repo_root" "$work" "$@"
 }
 
 echo "SOCGEN_SOC_RELEASE_START project=$project_relative tier=$artifact_tier out=$out part=$part"
@@ -191,12 +191,12 @@ cp "$allocation_lock" "$work/allocation_lock.yaml"
 printf 'SOCGEN_RELEASE_ALLOCATION_LOCK_ACCEPTED sha256=%s\n' \
   "$(sha256sum "$work/allocation_lock.yaml" | awk '{print $1}')" >"$log_dir/lock.log"
 run_logged "$log_dir/generate.log" \
-  ruby "$repo_root/tools/socgen/socgen.rb" generate \
+  "$PYTHON" "$repo_root/tools/socgen/socgen.py" generate \
   --project "$project" --lock "$work/allocation_lock.yaml" --out "$design_out"
 [[ ! -e "$out/design.publish.lock" ]] || find "$out/design.publish.lock" -delete
 [[ ! -e "$out.publish.lock" ]] || find "$out.publish.lock" -delete
 run_logged "$log_dir/verify.log" \
-  ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$design_out"
+  "$PYTHON" "$repo_root/tools/socgen/socgen.py" verify --out "$design_out"
 
 mkdir -p "$firmware_out/deploy" "$firmware_out/reports" \
   "$verification_out/verilator" "$verification_out/vivado" \
@@ -242,7 +242,7 @@ if (( ! skip_vivado )); then
     copy_if_present "$work/vivado/$artifact" "$verification_out/vivado/$artifact"
   done
   if [[ $vivado_status == PASS ]]; then
-    for artifact in policy.yaml reviewer.rb review.log; do
+    for artifact in policy.yaml reviewer.py review.log; do
       cp "$work/vivado/$artifact" "$verification_out/vivado/$artifact"
     done
   fi
@@ -297,27 +297,18 @@ fi
 
 # Preserve the generator's portable source inventory without duplicating a
 # materialized absolute filelist in the release.
-ruby -e '
-  require "csv"
-  require "pathname"
-  repo, release, design, manifest, output = ARGV
-  CSV.open(output, "w", col_sep: "\t") do |csv|
-    csv << %w[origin path sha256]
-    File.foreach(manifest, chomp: true) do |line|
-      digest, path = line.split(/\s+/, 2)
-      next if digest.to_s.empty? || path.to_s.empty?
-      design_path = File.join(design, path)
-      repo_path = File.join(repo, path)
-      if File.file?(design_path)
-        relative = Pathname.new(design_path).relative_path_from(Pathname.new(release)).to_s
-        csv << ["release", relative, digest]
-      elsif File.file?(repo_path)
-        csv << ["repository", path, digest]
-      else
-        abort "source manifest path does not resolve: #{path}"
-      end
-    end
-  end
+"$PYTHON" -c '
+from pathlib import Path
+import sys,csv,os
+repo,release,design,manifest,output=map(Path,sys.argv[1:])
+with output.open("w") as f:
+    rows=csv.writer(f,delimiter="\t",lineterminator="\n")
+    rows.writerow(["origin","path","sha256"])
+    for line in manifest.read_text().splitlines():
+        digest,path=line.split(None,1)
+        if (design/path).is_file():rows.writerow(["release",os.path.relpath(design/path,release),digest])
+        elif (repo/path).is_file():rows.writerow(["repository",path,digest])
+        else:sys.exit("source manifest path does not resolve: "+path)
 ' "$repo_root" "$out" "$design_out" "$design_out/source_manifest.sha256" \
   "$evidence_out/manifests/source_manifest.tsv"
 
@@ -336,7 +327,7 @@ fi
   printf 'project\t%s\n' "$project_relative"
   printf 'release\t.\n'
   printf 'artifact_tier\t%s\n' "$artifact_tier"
-  printf 'top\t%s\n' "$(ruby -ryaml -e 'c=YAML.safe_load(File.read(ARGV.fetch(0)), aliases:false); puts c.dig("design","top_module")' "$design_out/generated/simulation_contract.yaml")"
+  printf 'top\t%s\n' "$("$PYTHON" -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["design"]["top_module"])' "$design_out/generated/simulation_contract.yaml")"
   printf 'verilator\tPASS\n'
   printf 'vivado_cdc\t%s\n' "$vivado_status"
   printf 'vivado_timing\t%s\n' "$vivado_timing"
@@ -363,7 +354,7 @@ if [[ $vivado_status == PASS || $vivado_status == COLLECT_PASS ]]; then
       verification/vivado/generated_clocks.xdc \
       verification/vivado/result.tsv verification/vivado/run_result.tsv
     if [[ $vivado_status == PASS ]]; then
-      sha256sum verification/vivado/policy.yaml verification/vivado/reviewer.rb verification/vivado/review.log
+      sha256sum verification/vivado/policy.yaml verification/vivado/reviewer.py verification/vivado/review.log
     fi
   ) >"$verification_out/vivado/artifacts.sha256"
 fi
@@ -390,7 +381,7 @@ printf 'field\tvalue\nstatus\tPASS\nrepository_absolute_paths\t0\nwork_absolute_
   done < <(find "$out" -type f -print0 | sort -z)
 } >"$evidence_out/manifests/artifact_manifest.tsv"
 
-ruby "$repo_root/tools/socgen/verify_soc_release.rb" --allow-verilator-only "$out" >"$log_dir/release_verify.log" 2>&1 || {
+"$PYTHON" "$repo_root/tools/socgen/verify_soc_release.py" --allow-verilator-only "$out" >"$log_dir/release_verify.log" 2>&1 || {
   cat "$log_dir/release_verify.log" >&2
   exit 1
 }

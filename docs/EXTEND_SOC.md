@@ -27,7 +27,7 @@ cp "$SOCGEN_INPUTS/locks/$name.yaml" "$lock"
 make soc-list-ip
 ```
 
-如果缺失原锁，先找回对应版本。没有锁时，`locked_auto` 会按新分配处理。直接使用 Ruby 命令时须显式传入 `--lock`，否则它默认寻找项目旁的 `my_soc.lock.yaml`。Make 默认使用上面的 `build/socgen/locks/my_soc.yaml`。
+如果缺失原锁，先找回对应版本。没有锁时，`locked_auto` 会按新分配处理。直接使用 Python 命令时须显式传入 `--lock`，否则它默认寻找项目旁的 `my_soc.lock.yaml`。Make 默认使用上面的 `build/socgen/locks/my_soc.yaml`。
 
 ## 2. 增加一个已注册的实例
 
@@ -36,7 +36,8 @@ make soc-list-ip
 **使用 CLI**
 
 ```bash
-ruby tools/socgen/socgen.rb add --project "$project" --type scratch_regs --name regs1
+PYTHON=$(bash tools/env/python.sh)
+"$PYTHON" tools/socgen/socgen.py add --project "$project" --type scratch_regs --name regs1
 ```
 
 **手写 YAML**，将下面的 `regs1` 合并到原有 `peripherals` 中，保留其它实例。
@@ -60,8 +61,9 @@ peripherals:
 
 ```bash
 make soc-validate SOCGEN_PROJECT="$project" SOCGEN_ALLOCATION_LOCK="$lock"
-ruby tools/socgen/socgen.rb diff --project "$project" --lock "$lock"
-ruby tools/socgen/socgen.rb resolve --project "$project" --lock "$lock" --out build/review
+PYTHON=$(bash tools/env/python.sh)
+"$PYTHON" tools/socgen/socgen.py diff --project "$project" --lock "$lock"
+"$PYTHON" tools/socgen/socgen.py resolve --project "$project" --lock "$lock" --out build/review
 cat build/review/allocation_diff.yaml
 diff -u "$lock" build/review/allocation_lock.candidate.yaml || test "$?" -eq 1
 ```

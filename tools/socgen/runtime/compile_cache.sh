@@ -4,7 +4,7 @@ socgen_cache_lock=''
 socgen_cache_status=DISABLED
 
 socgen_cache_restore() {
-  ruby "$repo_root/tools/socgen/lib/artifacts/compile_cache.rb" restore "$1" "$2"
+  "${PYTHON:-python3}" "$repo_root/tools/socgen/lib/artifacts/compile_cache.py" restore "$1" "$2"
 }
 
 socgen_cache_release() {

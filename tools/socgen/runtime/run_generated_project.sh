@@ -2,6 +2,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 generated=${1:?usage: run_generated_project.sh GENERATED WORK SIMULATOR ACTION [SEED]}
 work=${2:?usage: run_generated_project.sh GENERATED WORK SIMULATOR ACTION [SEED]}
 simulator=${3:?usage: run_generated_project.sh GENERATED WORK SIMULATOR ACTION [SEED]}
@@ -16,7 +18,7 @@ verilator_waivers="$repo_root/tools/socgen/backends/verilator_waivers.vlt"
 if [[ -f "$repo_root/soc/verilator.vlt" ]]; then
   verilator_waivers="$repo_root/soc/verilator.vlt"
 fi
-verilator_external_waiver_generator="$repo_root/tools/socgen/backends/generate_verilator_external_waivers.rb"
+verilator_external_waiver_generator="$repo_root/tools/socgen/backends/generate_verilator_external_waivers.py"
 
 reject_unsafe_work_path() {
   local candidate=$1
@@ -76,22 +78,15 @@ fi
 # Invalidate the previous attempt before contract/receipt validation can fail.
 rm -f "$work/PASS" "$work/result.tsv" "$work/run.log" "$work/runtime_plusargs.txt"
 trap finish_runner EXIT
-ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$generated"
-ruby "$repo_root/tools/socgen/artifacts/validate_simulation_contract.rb" "$generated" >/dev/null
+"$PYTHON" "$repo_root/tools/socgen/socgen.py" verify --out "$generated"
+"$PYTHON" "$repo_root/tools/socgen/artifacts/validate_simulation_contract.py" "$generated" >/dev/null
 simulation_contract="$generated/generated/simulation_contract.yaml"
-mapfile -t contract < <(ruby -ryaml -e '
-  c = YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [], aliases: false)
-  simulator = ARGV.fetch(1)
-  puts c.fetch("config")
-  puts c.dig("design", "simulation_top_module")
-  puts c.dig("firmware", "memory_define")
-  puts c.dig("design", "filelists", simulator)
-  puts c.dig("result", "pass_marker")
-  puts c.dig("run", "seed")
-  puts c.dig("run", "timeout_cycles")
-  puts c.dig("run", "mode")
-  puts c.fetch("master_expectations").length
-  puts c.fetch("clocks").length
+mapfile -t contract < <("$PYTHON" -c '
+import sys,yaml
+c=yaml.safe_load(open(sys.argv[1]))
+d=c["design"]
+for v in (c["config"],d["simulation_top_module"],c["firmware"].get("memory_define"),d["filelists"][sys.argv[2]],c["result"]["pass_marker"],c["run"]["seed"],c["run"]["timeout_cycles"],c["run"]["mode"],len(c["master_expectations"]),len(c["clocks"])):
+    print("" if v is None else v)
 ' "$simulation_contract" "$simulator")
 [[ ${#contract[@]} == 10 ]] || { echo 'invalid simulation contract field count' >&2; exit 2; }
 config=${contract[0]}
@@ -243,7 +238,7 @@ firmware_compiler_version() {
 }
 
 firmware_cache_key() {
-  ruby "$repo_root/tools/socgen/lib/artifacts/firmware_cache_key.rb" \
+  "$PYTHON" "$repo_root/tools/socgen/lib/artifacts/firmware_cache_key.py" \
     "$generated" "$repo_root" "$(firmware_compiler_version)"
 }
 
@@ -257,9 +252,9 @@ compile_contract_sha256() {
     "simulation_mode=$simulation_mode" \
     "runner=$(sha256_file "$repo_root/tools/socgen/runtime/run_generated_project.sh")" \
     "cache_helper=$(sha256_file "$repo_root/tools/socgen/runtime/compile_cache.sh")" \
-    "materializer_cli=$(sha256_file "$repo_root/tools/socgen/artifacts/materialize_filelist.rb")" \
-    "materializer=$(sha256_file "$repo_root/tools/socgen/lib/artifacts/filelist_materializer.rb")" \
-    "contract_validator=$(sha256_file "$repo_root/tools/socgen/artifacts/validate_simulation_contract.rb")" \
+    "materializer_cli=$(sha256_file "$repo_root/tools/socgen/artifacts/materialize_filelist.py")" \
+    "materializer=$(sha256_file "$repo_root/tools/socgen/lib/artifacts/filelist_materializer.py")" \
+    "contract_validator=$(sha256_file "$repo_root/tools/socgen/artifacts/validate_simulation_contract.py")" \
     "verilator_waivers=$(sha256_file "$verilator_waivers")" \
     "verilator_external_waiver_generator=$(sha256_file "$verilator_external_waiver_generator")" \
     "xsim_tcl=$tcl_hash" | sha256sum | awk '{print $1}'
@@ -270,23 +265,21 @@ compile_contract_sha256() {
 compile_inputs() {
   local filelist=$1
   filelist_hash=$(sha256_file "$filelist")
-  sources_hash=$(ruby -rdigest -e '
-    digest = Digest::SHA256.new
-    # The verified manifest covers indirect inputs, including RTL headers.
-    File.foreach(ARGV.fetch(1)) do |line|
-      path = line.chomp.split("  ", 2).last
-      next if %w[project.yaml allocation_lock.yaml].include?(path)
-      next if path.start_with?("software/") && path.match?(/\.(?:c|h|S|s|ld|ldh)$/)
-      digest.update(line)
-    end
-    File.foreach(ARGV.fetch(0), chomp: true) do |line|
-      path = line.strip
-      next if path.empty? || path.start_with?("+", "-")
-      digest.update(path); digest.update("\0")
-      digest.update(Digest::SHA256.file(path).hexdigest); digest.update("\0")
-    end
-    puts digest.hexdigest
-  ' "$filelist" "$generated/source_manifest.sha256")
+  sources_hash=$("$PYTHON" -c '
+import sys,hashlib
+from pathlib import Path
+digest=hashlib.sha256()
+for line in Path(sys.argv[2]).read_text().splitlines(True):
+    path=line.rstrip().split("  ",1)[-1]
+    if path in ("project.yaml","allocation_lock.yaml"):continue
+    if path.startswith("software/") and Path(path).suffix in (".c",".h",".S",".s",".ld",".ldh"):continue
+    digest.update(line.encode())
+for line in Path(sys.argv[1]).read_text().splitlines():
+    path=line.strip()
+    if not path or path.startswith(("+","-")):continue
+    digest.update(path.encode()+b"\0"+hashlib.sha256(Path(path).read_bytes()).hexdigest().encode()+b"\0")
+print(digest.hexdigest())
+' "$filelist" "$generated/source_manifest.sha256")
   contract_hash=$(compile_contract_sha256)
   cache_key=$(printf '%s\0' "schema=3" "simulator=$simulator" "version=$tool_version" \
     "filelist=$filelist_hash" "sources=$sources_hash" "contract=$contract_hash" |
@@ -335,8 +328,8 @@ build_project() {
         mkdir -p "$firmware_payload"
         cp -a "$work/firmware/." "$firmware_payload/"
         metadata=$(printf '{"kind":"firmware","key":"%s","compiler":%s}' \
-          "$firmware_key" "$(ruby -rjson -e 'puts ARGV.fetch(0).to_json' "$(firmware_compiler_version)")")
-        ruby "$repo_root/tools/socgen/lib/artifacts/compile_cache.rb" publish \
+          "$firmware_key" "$("$PYTHON" -c 'import sys,json;print(json.dumps(sys.argv[1]))' "$(firmware_compiler_version)")")
+        "$PYTHON" "$repo_root/tools/socgen/lib/artifacts/compile_cache.py" publish \
           "$firmware_payload" "$firmware_entry" "$metadata"
         rm -rf "$firmware_payload"
         socgen_cache_release
@@ -347,9 +340,9 @@ build_project() {
     printf 'SOCGEN_FIRMWARE_NOT_REQUIRED simulation_mode=%s\n' "$simulation_mode" >"$work/firmware.log"
   fi
   filelist="$work/${simulator}.absolute.f"
-  ruby "$repo_root/tools/socgen/artifacts/materialize_filelist.rb" "$source_filelist" "$generated" >"$filelist"
+  "$PYTHON" "$repo_root/tools/socgen/artifacts/materialize_filelist.py" "$source_filelist" "$generated" >"$filelist"
   external_waivers="$work/verilator_external_waivers.vlt"
-  ruby "$verilator_external_waiver_generator" "$filelist" "$external_waivers" \
+  "$PYTHON" "$verilator_external_waiver_generator" "$filelist" "$external_waivers" \
     >"$work/verilator_external_waivers.log"
   firmware_mem="$work/firmware/firmware.mem"
   firmware_define="-D${memory_define}=\"firmware/firmware.mem\""
@@ -397,7 +390,7 @@ build_project() {
         cp -a "$work/obj" "$payload/obj"
         cp "$work/lint.log" "$work/build.log" "$payload/"
         metadata=$(printf '{"simulator":"verilator","key":"%s","threads":2}' "$cache_key")
-        ruby "$repo_root/tools/socgen/lib/artifacts/compile_cache.rb" publish "$payload" "$cache_entry" "$metadata"
+        "$PYTHON" "$repo_root/tools/socgen/lib/artifacts/compile_cache.py" publish "$payload" "$cache_entry" "$metadata"
         rm -rf "$payload"
         socgen_cache_release
       fi
@@ -418,7 +411,7 @@ build_project() {
           [[ ! -f $work/$artifact ]] || cp "$work/$artifact" "$payload/$artifact"
         done
         metadata=$(printf '{"simulator":"xsim","key":"%s","threads":2}' "$cache_key")
-        ruby "$repo_root/tools/socgen/lib/artifacts/compile_cache.rb" publish "$payload" "$cache_entry" "$metadata"
+        "$PYTHON" "$repo_root/tools/socgen/lib/artifacts/compile_cache.py" publish "$payload" "$cache_entry" "$metadata"
         rm -rf "$payload"
         socgen_cache_release
       fi

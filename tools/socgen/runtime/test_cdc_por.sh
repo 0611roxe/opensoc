@@ -1,26 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
+PYTHON=$(bash "$root/tools/env/python.sh")
+export PYTHON
 simulator=${1:-verilator}
 [[ $simulator == verilator || $simulator == xsim ]] || { echo 'expected verilator or xsim' >&2; exit 2; }
 cd "$root"
 mkdir -p build/socgen/tests
 work=$(mktemp -d "$root/build/socgen/tests/cdc_por_${simulator}.XXXXXXXX")
 echo "SOCGEN_CDC_POR_DIR=$work"
-ruby -r ./tools/socgen/lib/emitters/project_top_emitter -e '
-  domains = {
-    "fabric" => {"clock_port"=>"fabric_clk", "reset_port"=>"fabric_arst_n", "reset_active"=>"low"},
-    "cpu" => {"clock_port"=>"cpu_clk", "reset_port"=>"cpu_arst", "reset_active"=>"high"}
-  }
-  puts SocgenProjectTopEmitter.clock_reset_normalization({"clock_domains"=>domains}, core_domain: "cpu")
-' >"$work/socgen_por.svh"
+"$PYTHON" - "$work" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0,"tools")
+from socgen.lib.emitters.project_top_emitter import clock_reset_normalization
+from socgen.lib.support import read_yaml_file
 
-# Read the same ordered source list and include directories as the compiler.
-ruby -ryaml -e '
-  manifest = YAML.safe_load_file("soc/ip/cdc_por.yaml")
-  puts manifest.fetch("include_dirs").map { |dir| File.realpath(dir) }
-  puts manifest.fetch("sources").map { |file| File.realpath(file) }
-' >"$work/inputs"
+work=Path(sys.argv[1])
+domains={
+    "fabric":{"clock_port":"fabric_clk","reset_port":"fabric_arst_n","reset_active":"low"},
+    "cpu":{"clock_port":"cpu_clk","reset_port":"cpu_arst","reset_active":"high"},
+}
+rtl=clock_reset_normalization({"clock_domains":domains},core_domain="cpu")
+(work/"socgen_por.svh").write_text(rtl+"\n")
+manifest=read_yaml_file("soc/ip/cdc_por.yaml")
+paths=[str(Path(p).resolve(strict=True)) for p in manifest["include_dirs"]+manifest["sources"]]
+(work/"inputs").write_text("\n".join(paths)+"\n")
+PY
 sources=()
 includes=("$work")
 while IFS= read -r path; do

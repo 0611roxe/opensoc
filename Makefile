@@ -1,5 +1,12 @@
-PYTHON ?= python3
-SOCGEN := ruby tools/socgen/socgen.rb
+# Use an interpreter with PyYAML. An explicit PYTHON always takes precedence.
+PYTHON ?= $(shell bash tools/env/python.sh)
+PYTHON := $(PYTHON)
+ifeq ($(strip $(PYTHON)),)
+$(error Set PYTHON to a Python 3.10+ interpreter with PyYAML)
+endif
+export PYTHON
+export PYTHONDONTWRITEBYTECODE := 1
+SOCGEN := "$(PYTHON)" tools/socgen/socgen.py
 RUNTIME := tools/socgen/runtime
 SOCGEN_CONFIG ?= soc/configs/topology.yaml
 SOCGEN_PROJECT ?=
@@ -36,7 +43,7 @@ SOCGEN_NAME ?= $(if $(SOCGEN_PROJECT),$(INPUT_NAME),my_soc)
 SOCGEN_PLATFORM ?=
 SOCGEN_CORE ?=
 INIT_PROJECT = $(if $(SOCGEN_PROJECT),$(SOCGEN_PROJECT),soc/projects/$(SOCGEN_NAME).yaml)
-OUTPUTS = ruby $(RUNTIME)/output_paths.rb "$(INPUT)" "$(SOCGEN_ALLOCATION_LOCK)" \
+OUTPUTS = "$(PYTHON)" $(RUNTIME)/output_paths.py "$(INPUT)" "$(SOCGEN_ALLOCATION_LOCK)" \
          "$(SOCGEN_OUT)" "$(SOCGEN_WORK)" "$(SOCGEN_RUN_OUT)" "$(SOCGEN_SYNTH_OUT)" \
          "$(if $(SOCGEN_PROJECT),project_spec,fabric_config)" "$(SOCGEN_SIMULATOR)"
 
@@ -169,9 +176,8 @@ soc-cdc-por:
 	bash tools/socgen/runtime/test_cdc_por.sh "$(SOCGEN_SIMULATOR)"
 
 soc-test:
-	@set -e; count=0; for test in tools/socgen/tests/*/test_*.rb; do \
-	  ruby "$$test"; count=$$((count+1)); \
-	done; echo "SOCGEN_TEST_PASS files=$$count"
+	"$(PYTHON)" -m unittest discover -s tools/socgen/tests -t tools -p 'test_*.py' -v
+	@echo SOCGEN_TEST_PASS
 
 ifeq ($(strip $(SOCGEN_MATRIX)),)
 soc-regress: soc-test soc-checkers soc-cdc-por soc-run
@@ -187,7 +193,7 @@ ifeq ($(INPUT_REL),soc/configs/topology.yaml)
 endif
 else
 soc-regress:
-	ruby tools/socgen/regression/run_project_matrix.rb "$(SOCGEN_MATRIX)" \
+	"$(PYTHON)" tools/socgen/regression/run_project_matrix.py "$(SOCGEN_MATRIX)" \
 	  "build/socgen/matrix/$(SOCGEN_SIMULATOR)/$(SOCGEN_REGRESSION_TIER)" \
 	  "$(SOCGEN_REGRESSION_TIER)" "$(SOCGEN_SIMULATOR)"
 endif
@@ -222,4 +228,4 @@ soc-release:
 soc-release-verify:
 	@test -n "$(SOCGEN_RELEASE)" || \
 		{ echo "SOCGEN_RELEASE is required for soc-release-verify" >&2; exit 2; }
-	ruby tools/socgen/verify_soc_release.rb "$(SOCGEN_RELEASE)"
+	"$(PYTHON)" tools/socgen/verify_soc_release.py "$(SOCGEN_RELEASE)"

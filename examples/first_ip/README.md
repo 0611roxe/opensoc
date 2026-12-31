@@ -1,6 +1,6 @@
 # 给项目增加一个 APB4 外设
 
-从 OpenSoC 根目录执行。需要 Bash、Ruby 3、Python 3 和 GNU Make，无需额外 RTL、交叉编译器或仿真器。
+从 OpenSoC 根目录执行。需要 Bash、Python 3.10+、PyYAML 和 GNU Make，无需额外 RTL、交叉编译器或仿真器。
 
 ```bash
 bash examples/first_ip/run.sh
@@ -18,7 +18,8 @@ bash examples/first_ip/run.sh
 make soc-workspace SOCGEN_INPUTS="$PWD/examples/first_ip" SOCGEN_WORKSPACE=manual_ip
 cd build/workspaces/manual_ip
 make soc-list-ip
-ruby tools/socgen/socgen.rb add --project soc/projects/demo.yaml --type scratch_regs --name regs1
+PYTHON=$(bash tools/env/python.sh)
+"$PYTHON" tools/socgen/socgen.py add --project soc/projects/demo.yaml --type scratch_regs --name regs1
 cat soc/projects/demo.yaml
 ```
 
@@ -30,7 +31,7 @@ cat soc/projects/demo.yaml
 | [类型声明](soc/catalog/peripherals/scratch_regs.yaml) | `type` 必须与文件主名一致。这里声明 32 位 APB4、4 KiB 窗口、无中断，最多 16 个实例 |
 | [项目 YAML](soc/projects/demo.yaml) | `peripherals.regs0.type` 选择类型，`island` 选择 `islands.apb_sys`。同类型可复用这一配置 |
 | [源码索引](soc/source_bundles.yaml) 和 [RTL 清单](soc/ip/providers/scratch_regs.yaml) | `variants.default.source_bundle` 对应索引里的键。清单中按照编译顺序填写外部源码路径 |
-| [适配器注册表](tools/socgen/lib/providers/targets/default_registry.rb) 和 [适配器](tools/socgen/lib/providers/targets/scratch_regs.rb) | 注册名和 ABI 对应 `adapter_contract`。按实际模块改时钟、复位和 APB 端口。工作区提供 [Registry](../../tools/socgen/lib/providers/targets/registry.rb) 和 [Base](../../tools/socgen/lib/providers/targets/base.rb) |
+| [适配器注册表](tools/socgen/lib/providers/targets/default_registry.py) 和 [适配器](tools/socgen/lib/providers/targets/scratch_regs.py) | 注册名和 ABI 对应 `adapter_contract`。按实际模块改时钟、复位和 APB 端口。工作区提供 [Registry](../../tools/socgen/lib/providers/targets/registry.py) 和 [Base](../../tools/socgen/lib/providers/targets/base.py) |
 | [软件登记表](soc/software_providers.yaml) | `software_adapter` 对应表中的键。使用未占用的正整数 ID，列出自己的驱动和测试源码 |
 
 前三项用于 `make soc-list-ip` 和 `add`。脚本还检查后三项的绑定，编译和运行 RTL 则在完整工程中进行。

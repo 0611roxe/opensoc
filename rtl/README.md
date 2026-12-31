@@ -10,7 +10,7 @@
 | 位宽与 ID 转换、突发拆分、队列、AHB-Lite 与 APB3/4 桥 | [bridges/](bridges/) · [适配规则](../soc/ip/adapters/ocn_adapter_catalog.yaml) |
 | 管理窗口和配置寄存器 | [寄存器 ABI](../soc/ip/registers/ocn_cfg_registers.yaml) · [管理端口](core/ocn_axi_management_split.sv) |
 | AXI 请求和响应跨域、APB 岛跨域、请求应答和计数器同步 | [CDC/POR 清单](../soc/ip/cdc_por.yaml) · [AXI CDC](core/ocn_axi_ingress_cdc.sv) · [APB CDC](bridges/ocn_axi_lite_apb4_cdc_island.sv) |
-| 各域复位与 CPU 释放 | [复位同步器](platform/system/ocn_reset_sync.sv) · [顶层生成器](../tools/socgen/lib/emitters/project_top_emitter.rb#L381) |
+| 各域复位与 CPU 释放 | [复位同步器](platform/system/ocn_reset_sync.sv) · [顶层生成器](../tools/socgen/lib/emitters/project_top_emitter.py#L381) |
 | 仿真主端口、存储器及寄存器目标 | [仿真清单](../soc/ip/fabric/ocn_generic_fabric_generated_tb.yaml) · [寄存器模型](platform/providers/) |
 
 完整项目以 [project_base.yaml](../soc/configs/project_base.yaml) 为基础。生成器为硬件后端加入 CDC/POR 清单，相同路径在编译清单中只出现一次。`topology_only` 保留纯接口检查。仿真模型用于验证待接入的端口，实际项目仍需提供设备实现、绑定与软件。

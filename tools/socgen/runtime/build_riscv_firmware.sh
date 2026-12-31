@@ -3,6 +3,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 out=${SOCGEN_FW_OUT:?SOCGEN_FW_OUT is required}
 startup=${SOCGEN_FW_STARTUP:?SOCGEN_FW_STARTUP is required}
 linker=${SOCGEN_FW_LINKER:?SOCGEN_FW_LINKER is required}
@@ -137,7 +139,7 @@ done
   -Wl,-Map,"$out/firmware.map" -nostdlib -nostartfiles -static \
   "${objects[@]}" -lgcc -o "$out/firmware.elf"
 effective_image_limit=${image_limit:-0x100000000}
-ruby "$repo_root/tools/socgen/artifacts/verify_firmware_elf.rb" \
+"$PYTHON" "$repo_root/tools/socgen/artifacts/verify_firmware_elf.py" \
   --readelf "$readelf" --elf "$out/firmware.elf" \
   --base "$image_base" --limit "$effective_image_limit" --xlen "$xlen" \
   > "$out/firmware_elf_contract.tsv"

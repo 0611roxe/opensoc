@@ -6,7 +6,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh" || { return 1 2>/dev/null || e
 
 socgen_verilator_env_check() {
   local tool
-  for tool in verilator ruby python3 make gcc g++; do
+  bash "$SOCGEN_ROOT/tools/env/python.sh" >/dev/null || return 1
+  for tool in verilator make gcc g++; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       printf 'missing tool: %s\n' "$tool" >&2
       return 1

@@ -2,6 +2,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 generated=${1:?usage: run_generated_project_cdc_vivado.sh GENERATED OUT}
 out=${2:?usage: run_generated_project_cdc_vivado.sh GENERATED OUT}
 part=${FPGA_PART:-xcku5p-ffvb676-2-i}
@@ -33,15 +35,16 @@ if [[ -n $policy ]]; then
   }
   # Bind the review to the actual inputs, even if the originals change later.
   cp "$policy" "$out/policy.yaml"
-  cp "$repo_root/tools/socgen/artifacts/validate_cdc_report.rb" "$out/reviewer.rb"
+  cp "$repo_root/tools/socgen/artifacts/validate_cdc_report.py" "$out/reviewer.py"
 fi
 
-ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$generated" >"$out/verify.log"
+"$PYTHON" "$repo_root/tools/socgen/socgen.py" verify --out "$generated" >"$out/verify.log"
 contract="$generated/generated/simulation_contract.yaml"
-mapfile -t metadata < <(ruby -ryaml -e '
-  contract = YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [], aliases: false)
-  puts contract.dig("design", "top_module")
-  puts contract.fetch("clocks").length
+mapfile -t metadata < <("$PYTHON" -c '
+import sys,yaml
+c=yaml.safe_load(open(sys.argv[1]))
+print(c["design"]["top_module"])
+print(len(c["clocks"]))
 ' "$contract")
 [[ ${#metadata[@]} == 2 ]] || { echo 'generated CDC metadata is incomplete' >&2; exit 2; }
 top=${metadata[0]}
@@ -53,21 +56,16 @@ if [[ -f "$generated/synthesis.f" ]]; then
   filelist_kind=synthesis
 fi
 filelist="$out/design.absolute.f"
-ruby "$repo_root/tools/socgen/artifacts/materialize_filelist.rb" "$source_filelist" "$generated" >"$filelist"
+"$PYTHON" "$repo_root/tools/socgen/artifacts/materialize_filelist.py" "$source_filelist" "$generated" >"$filelist"
 clock_xdc="$out/generated_clocks.xdc"
-ruby -ryaml -e '
-  contract = YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [], aliases: false)
-  clocks = contract.fetch("clocks")
-  File.open(ARGV.fetch(1), "w") do |file|
-    clocks.each do |clock|
-      name = "socgen_#{clock.fetch("domain")}"
-      file.puts "create_clock -name #{name} -period #{clock.fetch("period_ns")} [get_ports {#{clock.fetch("port")}}]"
-    end
-    if clocks.length > 1
-      groups = clocks.map { |clock| "-group [get_clocks socgen_#{clock.fetch("domain")}]" }
-      file.puts "set_clock_groups -asynchronous #{groups.join(" ")}"
-    end
-  end
+"$PYTHON" -c '
+import sys,yaml
+clocks=yaml.safe_load(open(sys.argv[1]))["clocks"]
+with open(sys.argv[2],"w") as out:
+    for clock in clocks:
+        print("create_clock -name socgen_{domain} -period {period_ns} [get_ports {{{port}}}]".format(**clock),file=out)
+    if len(clocks)>1:
+        print("set_clock_groups -asynchronous",*["-group [get_clocks socgen_{domain}]".format(**c) for c in clocks],file=out)
 ' "$contract" "$clock_xdc"
 
 (
@@ -81,7 +79,7 @@ grep -q '^SOCGEN_GENERATED_PROJECT_CDC_COLLECT_PASS ' "$out/console.log"
 review_status=NOT_REVIEWED
 status=COLLECT_PASS
 if [[ -n $policy ]]; then
-  if ! ruby "$out/reviewer.rb" "$out/cdc.rpt" "$out/policy.yaml" >"$out/review.log" 2>&1; then
+  if ! "$PYTHON" "$out/reviewer.py" "$out/cdc.rpt" "$out/policy.yaml" >"$out/review.log" 2>&1; then
     tail -n 40 "$out/review.log" >&2
     exit 1
   fi
@@ -93,7 +91,7 @@ sha256sum "$generated/lock.yaml" "$contract" "$filelist" "$clock_xdc" \
   "$out/generated_project_cdc.dcp" \
   >"$out/artifacts.sha256"
 if [[ -n $policy ]]; then
-  sha256sum "$out/policy.yaml" "$out/review.log" "$out/reviewer.rb" >>"$out/artifacts.sha256"
+  sha256sum "$out/policy.yaml" "$out/review.log" "$out/reviewer.py" >>"$out/artifacts.sha256"
 fi
 printf 'field\tvalue\nstatus\t%s\nreview\t%s\nthreads\t2\nfilelist_kind\t%s\n' \
   "$status" "$review_status" "$filelist_kind" >"$out/run_result.tsv"

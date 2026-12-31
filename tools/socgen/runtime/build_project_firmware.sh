@@ -2,6 +2,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$repo_root/tools/env/python.sh")
+export PYTHON
 generated_out=${1:?usage: build_project_firmware.sh GENERATED_OUT FIRMWARE_OUT}
 firmware_out=${2:?usage: build_project_firmware.sh GENERATED_OUT FIRMWARE_OUT}
 # Invalidate success before even archive/contract preflight can fail.
@@ -13,30 +15,18 @@ contract="$generated_out/generated/build_contract.yaml"
   echo 'SOCGEN-E610 generated project lacks build_contract.yaml or lock.yaml' >&2
   exit 2
 }
-ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$generated_out" >/dev/null
+"$PYTHON" "$repo_root/tools/socgen/socgen.py" verify --out "$generated_out" >/dev/null
 
-mapfile -t values < <(ruby -ryaml -e '
-  c = YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [], aliases: false)
-  abort "invalid build contract" unless c.is_a?(Hash) && c["schema"] == 1 && c["project_schema"] == 2
-  a = c.fetch("artifacts")
-  abort "unsafe build artifact contract" unless a == {
-    "platform_header" => "socgen_platform.h", "irq_header" => "socgen_irqs.h",
-    "linker" => "socgen_linker.ld"
-  }
-  puts c.fetch("config")
-  puts c.fetch("memory_data_width")
-  puts c.fetch("xlen")
-  puts c.fetch("march")
-  puts c.fetch("mabi")
-  puts c.fetch("startup")
-  puts c.fetch("sources").join(":")
-  puts c.fetch("generated_sources", []).join(":")
-  puts c.fetch("generated_headers", []).join(":")
-  puts c.fetch("headers", []).join(":")
-  puts c.fetch("include_dirs", []).join(":")
-  printf("0x%x\n", c.fetch("image_base"))
-  printf("0x%x\n", c.fetch("image_limit"))
-  puts c.fetch("software_profile")
+mapfile -t values < <("$PYTHON" -c '
+import sys,yaml
+c=yaml.safe_load(open(sys.argv[1]))
+if c.get("schema")!=1 or c.get("project_schema")!=2:sys.exit("invalid build contract")
+if c.get("artifacts")!={"platform_header":"socgen_platform.h","irq_header":"socgen_irqs.h","linker":"socgen_linker.ld"}:sys.exit("unsafe build artifact contract")
+for k in ("config","memory_data_width","xlen","march","mabi","startup"):print(c[k])
+for k in ("sources","generated_sources","generated_headers","headers","include_dirs"):print(":".join(c.get(k,[])))
+print(hex(c["image_base"]))
+print(hex(c["image_limit"]))
+print(c["software_profile"])
 ' "$contract")
 (( ${#values[@]} == 14 )) || { echo 'SOCGEN-E610 incomplete build contract' >&2; exit 2; }
 

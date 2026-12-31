@@ -2,13 +2,15 @@
 # Build or run a firmware-free configuration. Two arguments run both stages.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHON=$(bash "$root/tools/env/python.sh")
+export PYTHON
 simulator=${1:?usage: run_topology.sh SIMULATOR GENERATED [build|run|all] [WORK]}
 generated=$(realpath "${2:?missing GENERATED}")
 action=${3:-all}
 [[ $simulator == verilator || $simulator == xsim ]] || { echo 'expected verilator or xsim' >&2; exit 2; }
 [[ $action == all || $action == build || $action == run ]] || { echo 'expected build, run or all' >&2; exit 2; }
-ruby "$root/tools/socgen/socgen.rb" --verify "$generated"
-name=$(ruby -ryaml -e 'puts YAML.safe_load_file(ARGV[0]).fetch("config")' "$generated/lock.yaml")
+"$PYTHON" "$root/tools/socgen/socgen.py" --verify "$generated"
+name=$("$PYTHON" -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["config"])' "$generated/lock.yaml")
 [[ $name =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || { echo 'invalid configuration name' >&2; exit 2; }
 if [[ -n ${4:-} ]]; then
   work=$(realpath -m "$4")

@@ -12,7 +12,7 @@
 
 ## 无 IP 拓扑
 
-在 OpenSoC 根目录执行。需要 Ruby 3、GNU Make、Verilator 5 和 C++ 编译工具。使用 XSim 的方法见[首页](../README.md)。
+在 OpenSoC 根目录执行。需要 Python 3.10+、PyYAML、GNU Make、Verilator 5 和 C++ 编译工具。使用 XSim 的方法见[首页](../README.md)。
 
 ```bash
 make soc-doctor soc-list-ip
@@ -40,7 +40,7 @@ cat build/socgen/generated/fabric/generated/connectivity.csv
 
 ## 练习注册外设
 
-在 OpenSoC 根目录执行，只需 Bash、Ruby 3、Python 3 和 GNU Make。
+在 OpenSoC 根目录执行，只需 Bash、Python 3.10+、PyYAML 和 GNU Make。
 
 ```bash
 bash examples/first_ip/run.sh
@@ -52,7 +52,7 @@ bash examples/first_ip/run.sh
 
 从 OpenSoC 根目录开始，后续命令在同一 Bash 会话执行。将 `SOCGEN_INPUTS` 设为自己的[外部包](INPUT_PACKAGE.md)绝对路径。`soc/` 应直接位于该路径下。仅有 `soc/` 目录只能满足复制工具的入口检查。
 
-工作区需要 Python 3。运行固件还需 RISC-V 交叉工具链，支持 `riscv-none-elf-` 或 `riscv64-unknown-elf-` 前缀。加载环境前可设置 `SOCGEN_RISCV_TOOLCHAIN_BIN`，或把工具添加到 `PATH`。
+工作区也使用 Python 3.10+ 和 PyYAML，依赖清单随工作区复制。运行固件还需 RISC-V 交叉工具链，支持 `riscv-none-elf-` 或 `riscv64-unknown-elf-` 前缀。加载环境前可设置 `SOCGEN_RISCV_TOOLCHAIN_BIN`，或把工具添加到 `PATH`。
 
 ```bash
 framework=$PWD

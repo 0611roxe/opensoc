@@ -14,7 +14,22 @@ OpenSoC 用 YAML 描述总线端口、时钟域、地址窗口和访问权限，
 | [生成并运行双时钟互连](soc/configs/fabric.yaml) | `make soc-fabric` | 三种复位释放顺序，每种 1000 次数据访问，最后打印 `SOCGEN_FABRIC_PASS` |
 | [只规划端口和窗口](soc/configs/topology.yaml) | `make soc-run` | 输出 `SOCGEN_TOPOLOGY_PASS`，地址表位于 `build/socgen/generated/topology/generated/address_map.csv` |
 
-准备 Bash、Ruby 3、Python 3 和 GNU Make。默认仿真使用 Verilator 5、GCC 和 G++。先用 `ruby -v` 确认当前终端能找到 Ruby。
+生成器需要 **Python 3.10 或更高版本、PyYAML、Bash 和 GNU Make**。默认仿真另需 Verilator 5、GCC 和 G++。如果系统已经提供 PyYAML，可直接执行 `make soc-doctor`。也可以在仓库根目录建立独立环境。
+
+```bash
+python3 -m venv .local/venv
+source .local/venv/bin/activate
+python3 -m pip install -r requirements.txt
+make soc-doctor
+make soc-test
+```
+
+Make 从 `PATH` 选择满足版本要求且能导入 PyYAML 的 `python3`。指定解释器时，设置 `export PYTHON=/path/to/venv/bin/python3`。直接调用生成器时，也可以通过仓库脚本自动选择解释器。
+
+```bash
+PYTHON=$(bash tools/env/python.sh)
+"$PYTHON" tools/socgen/socgen.py --help
+```
 
 ## 分开生成、编译和仿真
 
