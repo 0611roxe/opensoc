@@ -1,54 +1,36 @@
 import re
+from dataclasses import dataclass, fields
 
 import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import (
-    difference,
-    freeze,
-    has_value,
-    immutable_model,
-    match_pattern,
-    parse_int,
-    stringify,
-)
-
-FIELDS = [
-    "features",
-    "verification",
-    "platform",
-    "runtime_iterations",
-    "runtime_profile",
-    "cdc_features",
-    "qos_features",
-    "runtime_config_features",
-    "clock_ratios",
-    "random_phase",
-    "reset_matrix",
-    "fifo_states",
-    "qos_enabled",
-    "qos_policy",
-    "qos_levels",
-    "qos_aging_cycles",
-    "qos_runtime_config",
-]
+from socgen.lib.support import freeze, match_pattern, parse_int, stringify
 
 
-@immutable_model
+@dataclass(frozen=True, kw_only=True)
 class Settings:
-    def __init__(self, **values_):
-        unknown = difference(list(values_.keys()), FIELDS)
-        missing = difference(FIELDS, list(values_.keys()))
-        if unknown:
-            reject_input(f"unknown settings: {stringify(', '.join(map(stringify, unknown)))}")
-        if missing:
-            reject_input(f"missing settings: {stringify(', '.join(map(stringify, missing)))}")
-        for field in FIELDS:
-            setattr(self, field, self.deep_freeze(values_[field]))
+    features: dict
+    verification: dict
+    platform: dict
+    runtime_iterations: int
+    runtime_profile: dict
+    cdc_features: dict
+    qos_features: dict
+    runtime_config_features: dict
+    clock_ratios: list[str]
+    random_phase: bool
+    reset_matrix: list[str]
+    fifo_states: list[str]
+    qos_enabled: bool
+    qos_policy: str
+    qos_levels: int
+    qos_aging_cycles: int
+    qos_runtime_config: bool
 
-    def deep_freeze(self, value):
-        return freeze(value)
+    def __post_init__(self) -> None:
+        for item in fields(self):
+            object.__setattr__(self, item.name, freeze(getattr(self, item.name)))
 
 
-def resolve(config):
+def resolve(config: dict) -> Settings:
     mapping(config, "config")
     features = mapping(config.get("features", {}), "features")
     verification = mapping(config.get("verification", {}), "verification")
@@ -147,12 +129,12 @@ def resolve(config):
     if qos_policy not in ["disabled", "fixed_priority_rr_aging"]:
         reject_input(f"unsupported QoS policy {stringify(qos_policy)}")
     qos_levels = bounded(
-        qos_features.get("levels", 4 if has_value(qos_enabled) else 0),
+        qos_features.get("levels", 4 if qos_enabled else 0),
         range(0, 4 + 1),
         "features.qos.levels",
     )
     qos_aging_cycles = integer(
-        qos_features.get("aging_cycles", 128 if has_value(qos_enabled) else 0),
+        qos_features.get("aging_cycles", 128 if qos_enabled else 0),
         "features.qos.aging_cycles",
     )
     if qos_aging_cycles < 0:

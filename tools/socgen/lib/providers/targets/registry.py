@@ -37,7 +37,7 @@ class Registry:
             return fragment.bind(binding=binding, instance=instance)
         except KeyError as error:
             return self.fail_provider(f"provider binding is missing {stringify(error.args[0])}")
-        except ValueError as error:
+        except (TypeError, ValueError) as error:
             return self.fail_provider(
                 f"provider adapter {stringify(binding.get('adapter'))} returned an invalid fragment: {error}"
             )

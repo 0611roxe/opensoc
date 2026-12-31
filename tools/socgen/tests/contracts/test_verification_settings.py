@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import FrozenInstanceError
 
 import socgen.lib.contracts.verification_settings as verification_settings
 import socgen.lib.diagnostics as diagnostics
@@ -6,6 +7,16 @@ from socgen.lib.support import is_frozen
 
 
 class TestVerificationSettings(unittest.TestCase):
+    def test_settings_do_not_share_mutable_inputs(self):
+        ratios = ["1:1"]
+        settings = verification_settings.resolve({"features": {"cdc": {"clock_ratios": ratios}}})
+        ratios.append("2:1")
+        self.assertEqual(settings.features["cdc"]["clock_ratios"], ["1:1"])
+        with self.assertRaises(TypeError):
+            settings.features["cdc"]["clock_ratios"].append("3:1")
+        with self.assertRaises(FrozenInstanceError):
+            settings.runtime_iterations = 3
+
     def test_contract(self):
         settings = verification_settings.resolve(
             {

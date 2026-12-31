@@ -1,11 +1,37 @@
 import unittest
+from dataclasses import FrozenInstanceError
 
 import socgen.lib.diagnostics as diagnostics
+from socgen.lib.providers.masters.fragment import Fragment as MasterFragment
 from socgen.lib.support import has_value, is_frozen, stringify
 from socgen.tests.helpers import Fragment, Registry
 
 
 class TestProviderRegistry(unittest.TestCase):
+    def test_binding_creates_a_new_immutable_fragment(self):
+        binding = {"adapter": "demo", "abi": 1}
+        instance = {"name": "demo0", "type": "demo"}
+        for cls, kwargs in [
+            (Fragment, {}),
+            (MasterFragment, {"top_suffix": "demo", "master_signal": "axi"}),
+        ]:
+            with self.subTest(fragment=cls.__module__):
+                text = ["logic clk;"]
+                raw = cls(declarations=text, **kwargs)
+                bound = raw.bind(binding=binding, instance=instance)
+                text.clear()
+                self.assertFalse(raw.bound_ok())
+                self.assertTrue(bound.bound_ok())
+                self.assertEqual(bound.to_dict()["declarations"], ["logic clk;"])
+                self.assertEqual(bound.identity["instance_name"], "demo0")
+                self.assertEqual(cls(**bound.to_dict()).fingerprint(), bound.fingerprint())
+                with self.assertRaises(FrozenInstanceError):
+                    bound.adapter = "other"
+                with self.assertRaises(TypeError):
+                    bound.declarations.clear()
+                with self.assertRaisesRegex(ValueError, "already bound"):
+                    bound.bind(binding=binding, instance=instance)
+
     def test_contract(self):
 
         class FakeAdapter:

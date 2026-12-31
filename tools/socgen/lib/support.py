@@ -1,7 +1,6 @@
 """Shared data, path and serialization utilities for the compiler."""
 
 import copy
-import functools
 import glob
 import hashlib
 import io
@@ -246,7 +245,10 @@ class FrozenList(list):
 
 
 def is_frozen(value):
-    return isinstance(value, (FrozenList, FrozenMap)) or getattr(value, "_sealed", False)
+    if isinstance(value, (FrozenList, FrozenMap)):
+        return True
+    params = getattr(type(value), "__dataclass_params__", None)
+    return params is not None and params.frozen
 
 
 def freeze(value):
@@ -313,23 +315,3 @@ def csv_text(rows, sep=","):
 
 def sorted_entries(data, **opts):
     return sorted(items(data), **opts)
-
-
-def immutable_model(cls):
-    """Prevent rebinding model fields after validation."""
-    init = cls.__init__
-
-    @functools.wraps(init)
-    def initialize(self, *args, **kwargs):
-        init(self, *args, **kwargs)
-        object.__setattr__(self, "_sealed", True)
-
-    def assign(self, key, value):
-        if getattr(self, "_sealed", False):
-            _immutable()
-        object.__setattr__(self, key, value)
-
-    cls.__init__ = initialize
-    cls.__setattr__ = assign
-    cls.__delattr__ = _immutable
-    return cls

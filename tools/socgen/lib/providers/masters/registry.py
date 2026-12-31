@@ -34,7 +34,7 @@ class Registry:
             return fragment.bind(binding=binding, instance=instance)
         except KeyError as error:
             return self.fail_adapter(f"master binding is missing {stringify(error.args[0])}")
-        except ValueError as error:
+        except (TypeError, ValueError) as error:
             return self.fail_adapter(f"master adapter returned an invalid fragment: {error}")
 
     def keys_(self):
