@@ -26,6 +26,8 @@ make soc-sim
 
 根目录中 `entries=0` 符合预期。[示例 YAML](../soc/configs/topology.yaml) 使用 `topology_only`，没有 IP 清单。查看 `window_a` 和 `window_b`，地址区间左闭右开，窗口大小为 `end - start`。尝试其他地址时，先复制一份配置到 `build/`，用 `SOCGEN_CONFIG` 指向副本。保持区域访问权限、路径、桥接协议和宽度匹配，`software.image_base` 应落在有效窗口内。
 
+修改主设备、目标设备或地址区域时，先核对[编号与访问路径规则](../tools/socgen/README.md#从-yaml-核对互连配置)。生成后检查 `normalized.yaml` 中的端口顺序和 `generated/connectivity.csv` 中的访问路径。
+
 ## 验证基础互连
 
 从 OpenSoC 根目录执行。这里使用仓库的[基础配置](../soc/configs/project_base.yaml)、[互连示例](../soc/configs/fabric.yaml)和仿真模型，无需 CPU 或固件。

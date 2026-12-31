@@ -81,6 +81,13 @@ make soc-sim SOCGEN_SEED=42
 
 完整工程的 Make 生成流程先在临时目录校验候选生成物并重放，再替换已有生成物并提交候选分配锁。发布过程报错时恢复原输出。单独使用 Python 的 `lock` 命令会直接写入锁，审查分配请使用 `diff` 或 `resolve`。选定完整工程后，`make soc-test` 会在临时副本中测试首次发布、故障回滚和成功替换，无需运行仿真器。
 
+## 从 YAML 核对互连配置
+
+1. `base_config` 相对于声明它的 YAML 文件解析，继承链中的基础文件应位于仓库或工作区内。子配置逐层合并字典，列表整体替换。可在 `normalized.yaml` 中查看合并和校验后的配置。
+2. `masters`、`targets`、`regions` 分别编号。每组可以全部省略 `index`，此时按名称忽略大小写排序。需要固定端口号时，给同一组的所有条目指定从 0 开始、连续且不重复的编号。地址范围为左闭右开，调整地址不会改变显式编号。
+3. `path_planning: explicit` 要求 `paths` 为每个允许访问的主设备和地址区域组合提供一条路径。主从时钟域不同，或任一端设置 `cdc: true` 时，路径中必须有标记为 `cdc: true` 的桥。可参考[拓扑示例](../../soc/configs/topology.yaml)。
+4. `path_planning: capability` 使用 `adapter_catalog` 选择适配器。省略 `fabric.adapter_profile` 时采用目录的 `default_profile`。查看 `generated/connectivity.csv` 中的连接路径，再查 `generated/fabric_plan.yaml` 中各端口的 `planning_cost.profile` 和适配器链。后者还包含性能配置插入的寄存器和队列。可参考[基础互连配置](../../soc/configs/project_base.yaml)。
+
 ## 检查结果
 
 下表中的 `<仿真器>` 为 `verilator` 或 `xsim`。自带的 `soc/configs/{topology,fabric,project_base}.yaml` 和直接位于 `soc/projects/` 的普通 `.yaml` 项目使用文件主名作为 `<名称>`。为避免重名，其他路径、扩展名及使用保留名 `topology`、`fabric`、`project_base`、`by-path` 的项目使用 `by-path/<相对文件路径>/<文件主名>`。例如 `soc/projects/a/demo.yaml` 和 `soc/projects/b/demo.yaml` 使用各自的生成物、编译目录和分配锁。用 `make help` 查看实际路径。
@@ -129,6 +136,7 @@ YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列�
 | `No module named yaml` | 在[独立环境](../../README.md#第一次运行)安装 `requirements.txt`，并确认 Make 和直接调用的脚本使用相同的 Python |
 | `entries=0` 或找不到平台 | 框架根目录的类型列表预期为空。若在工作区，检查输入包的 Catalog 和平台文件是否齐全 |
 | `SOCGEN-E101`、`SOCGEN-E423` | 按提示检查配置或工程输入的缩进、括号和字段。YAML 不支持别名与自定义对象 |
+| `SOCGEN-E410` | 检查报错位置的条目是否为字典，核对同组编号、适配器目录与端口能力 |
 | `SOCGEN-E422` | 类型、实现变体、适配器名、ABI 版本和协议是否匹配 |
 | `SOCGEN-E424` | 软件和硬件输入、生成输出及分配锁是否一致。先用 `diff --project FILE --lock FILE` 审查 |
 | `SOCGEN-E428` | 软件适配器名、唯一 ID 和驱动清单是否匹配 |
@@ -145,6 +153,7 @@ YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列�
 | 查找 IP 源码与适配器 | [类型目录](lib/catalog/)、[清单入口](lib/compiler/manifest_loader.py)、[文件清单](lib/compiler/manifest_sources.py)、[主设备](lib/compiler/master_manifest.py)、[目标设备](lib/compiler/target_manifest.py) |
 | 检查集成配置、解析源码根目录 | [集成声明](lib/compiler/profile_manifest.py)、[集成配置解析](lib/compiler/integration_profiles.py) |
 | 核对生成前的拓扑 | [输入解析](lib/compiler/input_resolution.py)、[端口和时钟域](lib/compiler/endpoint_resolution.py)、[地址窗口和中断](lib/compiler/address_map.py)、[总线路径](lib/compiler/fabric_paths.py) |
+| 检查端口编号和规划结果 | [资源编号](lib/project/resource_allocator.py)、[适配器选择](lib/planning/capability_planner.py)、[拓扑计划](lib/planning/topology_planner.py)、[中间表示构建](lib/compiler/soc_ir.py)、[中间表示校验](lib/compiler/resolved_ir.py) |
 | 修改仿真参数、主从设备绑定 | [运行参数](lib/contracts/verification_settings.py)、[公共字段](lib/providers/fragment.py)、[主设备](lib/providers/masters/fragment.py)、[目标设备](lib/providers/targets/fragment.py) |
 | 生成互连与流量测试 | [顶层](lib/emitters/typed_chain_emitter.py)、[端口适配](lib/emitters/typed_chain_endpoints.py)、[流量与复位](lib/emitters/typed_chain_smoke.py) |
 | 调整工程仿真 | [固件测试平台](lib/emitters/project_simulation_emitter.py)、[外部 AXI 驱动](lib/emitters/external_axi_simulation.py)、[时钟、端口与存储器绑定](lib/emitters/simulation_bindings.py) |
