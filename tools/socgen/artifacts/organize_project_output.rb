@@ -12,7 +12,7 @@ out = File.expand_path(ARGV.fetch(0))
 project = ARGV.fetch(1, '')
 build_root = File.realpath(File.join(ROOT, 'build'))
 abort 'project output must be below build/' unless out.start_with?("#{build_root}/")
-source = File.join(out, 'generated')
+source = File.expand_path(ARGV.fetch(2, File.join(out, 'generated')))
 abort "missing generated output: #{source}" unless File.directory?(source)
 abort 'project output is already organized' if File.exist?(File.join(out, 'audit', 'layout.tsv'))
 
@@ -20,7 +20,11 @@ categories = %w[rtl software filelists config contracts audit]
 categories.each { |name| FileUtils.mkdir_p(File.join(out, name)) }
 staging = File.join(out, '.generated_layout_staging')
 abort 'staging path already exists' if File.exist?(staging)
-FileUtils.mv(source, staging)
+if source == File.join(out, 'generated')
+  FileUtils.mv(source, staging)
+else
+  FileUtils.cp_r(source, staging)
+end
 
 def category_for(path, inner: false)
   name = File.basename(path)
@@ -37,12 +41,11 @@ def category_for(path, inner: false)
   'audit'
 end
 
-def public_contents(category, name, contents, out)
+def public_contents(category, name, contents, out, original)
   if category == 'filelists'
     # Interpret paths at their original root before moving them. Include
     # directories need the same relocation as source files, including a bare
     # "generated" directory declared by an implementation configuration.
-    original = File.join(out, 'generated')
     contents.lines.map do |line|
       value = line.strip
       next line if value.empty? || value.start_with?('#', '//', '+define+', '-d ')
@@ -86,7 +89,7 @@ def public_contents(category, name, contents, out)
     # Embedded filelists must use the same root as the published .f files,
     # including upstream sources and bare generated include directories.
     document['filelists'] = filelists.transform_values do |filelist|
-      public_contents('filelists', '', filelist, out)
+      public_contents('filelists', '', filelist, out, original)
     end
     YAML.dump(document)
   else
@@ -100,7 +103,7 @@ move_file = lambda do |path, category, relative|
   FileUtils.mkdir_p(File.dirname(destination))
   abort "layout destination collision: #{destination}" if File.exist?(destination)
   contents = File.binread(path)
-  contents = public_contents(category, relative, contents, out)
+  contents = public_contents(category, relative, contents, out, source)
   File.binwrite(destination, contents)
   FileUtils.rm(path)
   digest = Digest::SHA256.file(destination).hexdigest

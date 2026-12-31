@@ -45,8 +45,8 @@ generated=$(realpath "$generated")
 work=$(realpath -m "$work")
 reject_unsafe_work_path "$work" "$generated"
 
+mkdir -p "$(dirname "$work")"
 if [[ ${SOCGEN_MEMORY_GUARD_ACTIVE:-0} != 1 ]]; then
-  mkdir -p "$(dirname "$work")"
   exec env PROJECT_MEMORY_LIMIT_GIB="${PROJECT_MEMORY_LIMIT_GIB:-512}" \
     HOST_MEMORY_SOFT_PERCENT="${HOST_MEMORY_SOFT_PERCENT:-60}" \
     HOST_MEMORY_HARD_PERCENT="${HOST_MEMORY_HARD_PERCENT:-65}" \
@@ -70,10 +70,13 @@ finish_runner() {
   exit "$status"
 }
 mkdir -p "$work"
+if [[ $action != run && ! -f $work/.socgen-project ]]; then
+  printf '%s\n' "$simulator" "$generated" >"$work/.socgen-project"
+fi
 # Invalidate the previous attempt before contract/receipt validation can fail.
 rm -f "$work/PASS" "$work/result.tsv" "$work/run.log" "$work/runtime_plusargs.txt"
 trap finish_runner EXIT
-ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$generated" >/dev/null
+ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$generated"
 ruby "$repo_root/tools/socgen/artifacts/validate_simulation_contract.rb" "$generated" >/dev/null
 simulation_contract="$generated/generated/simulation_contract.yaml"
 mapfile -t contract < <(ruby -ryaml -e '
@@ -262,18 +265,32 @@ compile_contract_sha256() {
     "xsim_tcl=$tcl_hash" | sha256sum | awk '{print $1}'
 }
 
-compile_sources_sha256() {
-  local source_manifest=${1:?compile_sources_sha256 requires a materialized filelist}
-  ruby -rdigest -e '
+# Keep the full lock in the receipt. The compiled model reads firmware at
+# runtime, so cache the model independently of the software image.
+compile_inputs() {
+  local filelist=$1
+  filelist_hash=$(sha256_file "$filelist")
+  sources_hash=$(ruby -rdigest -e '
     digest = Digest::SHA256.new
+    # The verified manifest covers indirect inputs, including RTL headers.
+    File.foreach(ARGV.fetch(1)) do |line|
+      path = line.chomp.split("  ", 2).last
+      next if %w[project.yaml allocation_lock.yaml].include?(path)
+      next if path.start_with?("software/") && path.match?(/\.(?:c|h|S|s|ld|ldh)$/)
+      digest.update(line)
+    end
     File.foreach(ARGV.fetch(0), chomp: true) do |line|
       path = line.strip
-      next if path.empty? || path.start_with?("+") || !File.file?(path)
+      next if path.empty? || path.start_with?("+", "-")
       digest.update(path); digest.update("\0")
       digest.update(Digest::SHA256.file(path).hexdigest); digest.update("\0")
     end
     puts digest.hexdigest
-  ' "$source_manifest"
+  ' "$filelist" "$generated/source_manifest.sha256")
+  contract_hash=$(compile_contract_sha256)
+  cache_key=$(printf '%s\0' "schema=3" "simulator=$simulator" "version=$tool_version" \
+    "filelist=$filelist_hash" "sources=$sources_hash" "contract=$contract_hash" |
+    sha256sum | awk '{print $1}')
 }
 
 receipt_field() {
@@ -286,7 +303,7 @@ check_receipt() {
   local expected
   expected=$(receipt_field "$field")
   [[ -n $expected && $expected == "$actual" ]] || {
-    echo "simulation build receipt mismatch field=$field expected=${expected:-missing} actual=$actual" >&2
+    echo "SOCGEN-E610 simulation build receipt mismatch field=$field expected=${expected:-missing} actual=$actual. Run make soc-build." >&2
     exit 2
   }
 }
@@ -294,6 +311,7 @@ check_receipt() {
 build_project() {
   rm -rf "$work"
   mkdir -p "$work"
+  printf '%s\n' "$simulator" "$generated" >"$work/.socgen-project"
   local firmware_key firmware_entry firmware_status firmware_payload
   firmware_key=none
   firmware_status=NOT_REQUIRED
@@ -335,10 +353,7 @@ build_project() {
     >"$work/verilator_external_waivers.log"
   firmware_mem="$work/firmware/firmware.mem"
   firmware_define="-D${memory_define}=\"firmware/firmware.mem\""
-  cache_key=$(printf '%s\0' "schema=2" "simulator=$simulator" "version=$(simulator_version)" \
-    "lock=$(sha256_file "$generated/lock.yaml")" \
-    "filelist=$(sha256_file "$filelist")" "sources=$(compile_sources_sha256 "$filelist")" \
-    "contract=$(compile_contract_sha256)" | sha256sum | awk '{print $1}')
+  compile_inputs "$filelist"
   cache_entry="$cache_root/$simulator/$cache_key"
   cache_status=DISABLED
   if [[ $simulator == verilator ]]; then
@@ -414,12 +429,12 @@ build_project() {
     printf 'status\tPASS\n'
     printf 'config\t%s\n' "$config"
     printf 'simulator\t%s\n' "$simulator"
-    printf 'simulator_version\t%s\n' "$(simulator_version)"
+    printf 'simulator_version\t%s\n' "$tool_version"
     printf 'top\t%s\n' "$top"
     printf 'memory_define\t%s\n' "$memory_define"
     printf 'simulation_mode\t%s\n' "$simulation_mode"
-    printf 'simulation_contract_sha256\t%s\n' "$(sha256_file "$simulation_contract")"
-    printf 'generated_lock_sha256\t%s\n' "$(sha256_file "$generated/lock.yaml")"
+    printf 'simulation_contract_sha256\t%s\n' "$simulation_hash"
+    printf 'generated_lock_sha256\t%s\n' "$lock_hash"
     if [[ $firmware_required == 1 ]]; then
       printf 'firmware_elf_sha256\t%s\n' "$(sha256_file "$work/firmware/firmware.elf")"
     else
@@ -428,9 +443,9 @@ build_project() {
     printf 'firmware_mem_sha256\t%s\n' "$(sha256_file "$work/firmware/firmware.mem")"
     printf 'firmware_cache_key\t%s\n' "$firmware_key"
     printf 'firmware_cache_status\t%s\n' "$firmware_status"
-    printf 'filelist_sha256\t%s\n' "$(sha256_file "$filelist")"
-    printf 'compile_sources_sha256\t%s\n' "$(compile_sources_sha256 "$filelist")"
-    printf 'compile_contract_sha256\t%s\n' "$(compile_contract_sha256)"
+    printf 'filelist_sha256\t%s\n' "$filelist_hash"
+    printf 'compile_sources_sha256\t%s\n' "$sources_hash"
+    printf 'compile_contract_sha256\t%s\n' "$contract_hash"
     printf 'compile_cache_key\t%s\n' "$cache_key"
     printf 'compile_cache_status\t%s\n' "$cache_status"
   } >"$work/build_result.tsv"
@@ -449,12 +464,12 @@ verify_build() {
   check_receipt status PASS
   check_receipt config "$config"
   check_receipt simulator "$simulator"
-  check_receipt simulator_version "$(simulator_version)"
+  check_receipt simulator_version "$tool_version"
   check_receipt top "$top"
   check_receipt memory_define "$memory_define"
   check_receipt simulation_mode "$simulation_mode"
-  check_receipt simulation_contract_sha256 "$(sha256_file "$simulation_contract")"
-  check_receipt generated_lock_sha256 "$(sha256_file "$generated/lock.yaml")"
+  check_receipt simulation_contract_sha256 "$simulation_hash"
+  check_receipt generated_lock_sha256 "$lock_hash"
   if [[ $firmware_required == 1 ]]; then
     check_receipt firmware_elf_sha256 "$(sha256_file "$work/firmware/firmware.elf")"
   else
@@ -466,15 +481,14 @@ verify_build() {
   else
     check_receipt firmware_cache_key none
   fi
-  check_receipt filelist_sha256 "$(sha256_file "$work/${simulator}.absolute.f")"
-  check_receipt compile_sources_sha256 "$(compile_sources_sha256 "$work/${simulator}.absolute.f")"
-  check_receipt compile_contract_sha256 "$(compile_contract_sha256)"
-  expected_cache_key=$(printf '%s\0' "schema=2" "simulator=$simulator" "version=$(simulator_version)" \
-    "lock=$(sha256_file "$generated/lock.yaml")" \
-    "filelist=$(sha256_file "$work/${simulator}.absolute.f")" \
-    "sources=$(compile_sources_sha256 "$work/${simulator}.absolute.f")" \
-    "contract=$(compile_contract_sha256)" | sha256sum | awk '{print $1}')
-  check_receipt compile_cache_key "$expected_cache_key"
+  compile_inputs "$work/${simulator}.absolute.f"
+  check_receipt filelist_sha256 "$filelist_hash"
+  check_receipt compile_sources_sha256 "$sources_hash"
+  check_receipt compile_contract_sha256 "$contract_hash"
+  check_receipt compile_cache_key "$cache_key"
+  local model="$work/obj/V$top"
+  if [[ $simulator == xsim ]]; then model="$work/xsim.dir/${config}_project_boot_sim/axsim"; fi
+  [[ -x $model ]] || { echo "Missing simulation model: $model. Run make soc-build." >&2; exit 2; }
 }
 
 run_xsim() {
@@ -502,7 +516,6 @@ run_xsim() {
 }
 
 run_project() {
-  verify_build
   # Both backends consume exactly the same validated runtime arguments.
   printf '%s\n' "+SOCGEN_SEED=$seed" "${runtime_plusargs[@]}" >"$work/runtime_plusargs.txt"
   if [[ $simulator == verilator ]]; then
@@ -520,7 +533,7 @@ run_project() {
     printf 'status\tPASS\n'
     printf 'marker\t%s\n' "$marker"
     printf 'simulator\t%s\n' "$simulator"
-    printf 'simulator_version\t%s\n' "$(simulator_version)"
+    printf 'simulator_version\t%s\n' "$tool_version"
     printf 'seed\t%s\n' "$seed"
     printf 'random_wait_enable\t%s\n' "$random_wait_enable"
     printf 'random_wait_seed\t%s\n' "$random_wait_seed"
@@ -533,24 +546,33 @@ run_project() {
     printf 'clock_overrides\t%s\n' "$clock_overrides"
     printf 'master_min_accepted_overrides\t%s\n' "${SOCGEN_MASTER_MIN_ACCEPTED_OVERRIDES:-}"
     printf 'simulation_mode\t%s\n' "$simulation_mode"
-    printf 'simulation_contract_sha256\t%s\n' "$(sha256_file "$simulation_contract")"
-    printf 'generated_lock_sha256\t%s\n' "$(sha256_file "$generated/lock.yaml")"
+    printf 'simulation_contract_sha256\t%s\n' "$simulation_hash"
+    printf 'generated_lock_sha256\t%s\n' "$lock_hash"
     if [[ $firmware_required == 1 ]]; then
       printf 'firmware_elf_sha256\t%s\n' "$(sha256_file "$work/firmware/firmware.elf")"
     else
       printf 'firmware_elf_sha256\tnone\n'
     fi
     printf 'firmware_mem_sha256\t%s\n' "$(sha256_file "$work/firmware/firmware.mem")"
-    printf 'filelist_sha256\t%s\n' "$(sha256_file "$work/${simulator}.absolute.f")"
-    printf 'compile_contract_sha256\t%s\n' "$(compile_contract_sha256)"
+    printf 'filelist_sha256\t%s\n' "$filelist_hash"
+    printf 'compile_contract_sha256\t%s\n' "$contract_hash"
   } >"$work/result.tmp"
   mv "$work/result.tmp" "$work/result.tsv"
   printf 'PASS\n' >"$work/PASS"
   printf 'SOCGEN_GENERATED_PROJECT_RUN_PASS simulator=%s %s\n' "$simulator" "$marker"
 }
 
-case $action in
-  build) build_project ;;
-  run) run_project ;;
-  all) build_project; run_project ;;
-esac
+tool_version=$(simulator_version)
+lock_hash=$(sha256_file "$generated/lock.yaml")
+simulation_hash=$(sha256_file "$simulation_contract")
+if [[ $action == run ]]; then
+  verify_build
+elif [[ $cache_enabled == 1 && -f "$work/BUILD_PASS" ]] && (verify_build) >"$work/reuse.log" 2>&1; then
+  # Reuse in place. The subshell verified both fields against the inputs.
+  filelist_hash=$(receipt_field filelist_sha256)
+  contract_hash=$(receipt_field compile_contract_sha256)
+  echo "SOCGEN_BUILD_REUSED simulator=$simulator work=$work"
+else
+  build_project
+fi
+if [[ $action != build ]]; then run_project; fi

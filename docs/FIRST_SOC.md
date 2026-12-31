@@ -15,10 +15,13 @@
 在 OpenSoC 根目录执行。需要 Ruby 3、GNU Make、Verilator 5 和 C++ 编译工具。使用 XSim 的方法见[首页](../README.md)。
 
 ```bash
-ruby tools/socgen/socgen.rb doctor
-ruby tools/socgen/socgen.rb list-ip
-make soc-run SOCGEN_CONFIG=soc/configs/topology.yaml
+make soc-doctor soc-list-ip
+make soc-validate
+make soc-generate
+make soc-verify
 cat build/socgen/generated/topology/generated/address_map.csv
+make soc-build
+make soc-sim
 ```
 
 根目录中 `entries=0` 符合预期。[示例 YAML](../soc/configs/topology.yaml) 使用 `topology_only`，没有 IP 清单。查看 `window_a` 和 `window_b`，地址区间左闭右开，窗口大小为 `end - start`。尝试其他地址时，先复制一份配置到 `build/`，用 `SOCGEN_CONFIG` 指向副本。保持区域访问权限、路径、桥接协议和宽度匹配，`software.image_base` 应落在有效窗口内。
@@ -33,7 +36,7 @@ make soc-fabric
 cat build/socgen/generated/fabric/generated/connectivity.csv
 ```
 
-核对 `core` 到 `boot_memory` 的 AXI 跨域路径和 `registers` 的 APB4 桥。具体测试范围见[基础 RTL](../rtl/README.md#验证)。
+核对 `core` 到 `boot_memory` 的 AXI 跨域路径和 `registers` 的 APB4 桥。具体测试范围见[基础 RTL](../rtl/README.md#验证)。也可以分步执行 `make soc-generate soc-build soc-sim SOCGEN_CONFIG=soc/configs/fabric.yaml`，然后用 `make soc-sim SOCGEN_CONFIG=soc/configs/fabric.yaml` 重跑。
 
 ## 练习注册外设
 
@@ -56,11 +59,11 @@ framework=$PWD
 source tools/env/verilator.sh
 make soc-workspace SOCGEN_INPUTS="${SOCGEN_INPUTS:?请先设置完整输入包的绝对路径}" SOCGEN_WORKSPACE=first &&
   cd build/workspaces/first
-ruby tools/socgen/socgen.rb list-ip
+make soc-list-ip
 ls soc/catalog/cores/ soc/platform_profiles/
 ```
 
-工作区名称已被占用时请选择新名称，并相应修改 `cd` 路径。创建失败时先修复输入，确认当前目录正确后再继续。`list-ip` 列出外设和内存类型，CPU provider 来自外部核条目的 `type`。平台名来自平台文件的 `name`，排除通用的 `profile_schema.yaml`。
+工作区名称已被占用时请选择新名称，并相应修改 `cd` 路径。创建失败时先修复输入，确认当前目录正确后再继续。`make soc-list-ip` 列出外设和内存类型，CPU provider 来自外部核条目的 `type`。平台名来自平台文件的 `name`，排除通用的 `profile_schema.yaml`。
 
 ## 选择或创建项目
 
@@ -69,29 +72,35 @@ ls soc/catalog/cores/ soc/platform_profiles/
 **新建项目**时，如果平台提供 `project_template`，按核条目和平台定义设置 `SOCGEN_CORE` 与 `SOCGEN_PLATFORM`。下例会创建 `my_soc.yaml`，已有同名文件时会停止。
 
 ```bash
-ruby tools/socgen/socgen.rb init --name my_soc --out soc/projects/my_soc.yaml \
-  --platform "${SOCGEN_PLATFORM:?请指定平台名}" --core "${SOCGEN_CORE:?请指定核 provider}"
+make soc-init SOCGEN_NAME=my_soc \
+  SOCGEN_PLATFORM="${SOCGEN_PLATFORM:?请指定平台名}" SOCGEN_CORE="${SOCGEN_CORE:?请指定核 provider}"
 ```
 
 如果平台没有初始化配方，请按[项目字段](INPUT_PACKAGE.md#项目字段)手写 YAML 或复制同平台项目。核对启动地址和复位向量、存储器、时钟域、平台要求的角色、固件 ABI 和结束邮箱。
 
 ## 生成、校验和仿真
 
-把 `my_soc` 换成所选 YAML 的文件主名。以下命令用于首次分配，`soc-generate` 和 `soc-run` 都会写入分配锁。
+把 `my_soc` 换成所选 YAML 的文件主名。以下命令用于首次分配，假设项目直接位于 `soc/projects/`，名称未与自带配置重名。其他路径先用 `make help SOCGEN_PROJECT=项目路径` 查出实际输出目录和分配锁，详见[目录规则](../tools/socgen/README.md#检查结果)。
 
 ```bash
 name=my_soc
 project="soc/projects/$name.yaml"
 lock="build/socgen/locks/$name.yaml"
-ruby tools/socgen/socgen.rb validate --project "$project" --lock "$lock"
-make soc-generate SOCGEN_PROJECT="$project"
-make soc-verify SOCGEN_PROJECT="$project"
+export SOCGEN_PROJECT="$project"
+export SOCGEN_SIMULATOR=verilator
+make soc-validate
+make soc-generate
+make soc-verify
 cat "build/socgen/generated/$name/generated/address_map.csv"
-make soc-run SOCGEN_PROJECT="$project" SOCGEN_SIMULATOR=verilator
-cat "build/socgen/runs/${name}_verilator/result.tsv"
+make soc-build
+make soc-sim
+cat "build/socgen/sim/${name}_verilator/result.tsv"
+make soc-sim SOCGEN_SEED=42
 ```
 
-`validate` 检查项目可否解析。`soc-generate` 写地址与 IRQ 分配锁，生成顶层、文件清单和软件描述。`soc-verify` 核对已有输出及输入摘要。`soc-run` 在单独的运行目录重新生成、编译固件并仿真。核对 `status` 为 `PASS`，再检查结束邮箱和事务统计。XSim 复测见[命令参考](../tools/socgen/README.md#可选工作流)。
+`soc-validate` 检查项目能否解析。`soc-generate` 写地址与 IRQ 分配锁，生成顶层、文件清单和软件描述。`soc-verify` 核对已有输出及输入摘要。`soc-build` 编译固件和仿真模型。`soc-sim` 校验并运行该模型，每次运行都会更新 `result.tsv`。核对 `status` 为 `PASS`，再检查结束邮箱和事务统计。
+
+如果希望一次完成全流程，可直接运行 `make soc-run`，然后用 `make soc-sim SOCGEN_SEED=42` 复测。完整工程的一键流程还会把本次结果归档到 `build/socgen/runs/`。后续单独仿真只更新 `build/socgen/sim/` 下的结果。XSim 复测和独立综合见[命令参考](../tools/socgen/README.md#可选工作流)。切回自带示例前执行 `unset SOCGEN_PROJECT`。
 
 ## 保存首次基线
 

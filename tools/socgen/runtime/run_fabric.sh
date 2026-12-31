@@ -3,22 +3,26 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 simulator=$1 generated=$2 name=$3 work=$4
+action=${5:-all}
 top="socgen_${name}_typed_chain_smoke"
 cd "$work"
 management=$(ruby -ryaml -e 'puts YAML.safe_load_file(ARGV[0]).dig("features","runtime_config","enabled")' "$generated/normalized.yaml")
 modes=(0)
 if [[ $management == true ]]; then modes=(0 1 2); fi
-materialize="$root/tools/socgen/artifacts/materialize_filelist.rb"
-if [[ $simulator == verilator ]]; then
-  ruby "$materialize" "$generated/verilator.f" "$generated" >inputs.f
-  verilator --binary --timing --timescale 1ns/1ps -j 2 -Wno-fatal -DCOMMON_CELLS_ASSERTS_OFF \
-    --top-module "$top" -f inputs.f >compile.log 2>&1 || { tail -40 compile.log >&2; exit 1; }
-else
-  ruby "$materialize" "$generated/vivado.f" "$generated" >inputs.f
-  xvlog --sv --relax -d XSIM -d COMMON_CELLS_ASSERTS_OFF -f inputs.f >compile.log 2>&1 ||
-    { tail -40 compile.log >&2; exit 1; }
-  xelab --mt 2 --timescale 1ns/1ps -s fabric_sim "work.$top" >elab.log 2>&1 ||
-    { tail -40 elab.log >&2; exit 1; }
+if [[ $action != run ]]; then
+  materialize="$root/tools/socgen/artifacts/materialize_filelist.rb"
+  if [[ $simulator == verilator ]]; then
+    ruby "$materialize" "$generated/verilator.f" "$generated" >inputs.f
+    verilator --binary --timing --timescale 1ns/1ps -j 2 -Wno-fatal -DCOMMON_CELLS_ASSERTS_OFF \
+      --top-module "$top" -f inputs.f >compile.log 2>&1 || { tail -40 compile.log >&2; exit 1; }
+  else
+    ruby "$materialize" "$generated/vivado.f" "$generated" >inputs.f
+    xvlog --sv --relax -d XSIM -d COMMON_CELLS_ASSERTS_OFF -f inputs.f >compile.log 2>&1 ||
+      { tail -40 compile.log >&2; exit 1; }
+    xelab --mt 2 --timescale 1ns/1ps -s fabric_sim "work.$top" >elab.log 2>&1 ||
+      { tail -40 elab.log >&2; exit 1; }
+  fi
+  if [[ $action == build ]]; then exit 0; fi
 fi
 for mode in "${modes[@]}"; do
   log="por_$mode.log"

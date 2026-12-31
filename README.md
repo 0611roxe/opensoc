@@ -14,24 +14,41 @@ OpenSoC 用 YAML 描述总线端口、时钟域、地址窗口和访问权限，
 | [生成并运行双时钟互连](soc/configs/fabric.yaml) | `make soc-fabric` | 三种复位释放顺序，每种 1000 次数据访问，最后打印 `SOCGEN_FABRIC_PASS` |
 | [只规划端口和窗口](soc/configs/topology.yaml) | `make soc-run` | 输出 `SOCGEN_TOPOLOGY_PASS`，地址表位于 `build/socgen/generated/topology/generated/address_map.csv` |
 
-准备 Bash、Ruby 3、Python 3 和 GNU Make。默认仿真使用 Verilator 5、GCC 和 G++。运行以下命令检查工具及默认配置。
+准备 Bash、Ruby 3、Python 3 和 GNU Make。默认仿真使用 Verilator 5、GCC 和 G++。先用 `ruby -v` 确认当前终端能找到 Ruby。
+
+## 分开生成、编译和仿真
+
+以下命令默认选择 `topology.yaml`。只需要 RTL 和文件清单时，执行到 `soc-verify` 即可。
 
 ```bash
-ruby tools/socgen/socgen.rb doctor
-ruby tools/socgen/socgen.rb list-ip
-make soc-generate
-make soc-verify
-make soc-regress
+make help           # 查看命令、当前输入和输出目录
+make soc-doctor     # 检查工具
+make soc-list-ip    # 查看输入包注册的类型
+make soc-validate   # 检查 YAML
+make soc-generate   # 生成
+make soc-verify     # 检查已有生成物
+make soc-build      # 编译仿真模型
+make soc-sim        # 只运行已有模型，可重复执行
 ```
 
-根目录 `list-ip` 显示 `entries=0` 符合预期，互连、桥和复位模块由生成器直接选用。`make soc-regress` 默认运行工具测试、检查器、[CDC/POR 专项测试](rtl/README.md#验证)和拓扑仿真。`make soc-fabric` 单独运行生成的互连。
+也可直接运行 `make soc-run`，然后重复使用 `make soc-sim`。这两种方式共用生成物和编译目录。`soc-sim` 只运行已通过校验的模型。更改输入后，再次运行 `make soc-run` 会检查变化并复用仍有效的产物。`make soc-clean` 清理当前选择的输出，保留工作区、分配锁及编译缓存。
 
-使用 Vivado 时，可先设置环境变量 `SOCGEN_VIVADO_SETTINGS` 指向本机 `settings64.sh`。工具已在 PATH 中时可直接执行两条 Make 命令。
+完整工程请先[创建工作区](docs/FIRST_SOC.md#创建完整工程工作区)。进入工作区后，将下例中的项目路径替换为自己的文件。
+
+```bash
+export SOCGEN_PROJECT=soc/projects/my_soc.yaml
+make soc-run SOCGEN_SEED=1
+make soc-sim SOCGEN_SEED=42
+unset SOCGEN_PROJECT
+```
+
+根目录 `soc-list-ip` 显示 `entries=0` 符合预期，互连、桥和复位模块由生成器直接选用。`make soc-regress` 默认运行工具测试、检查器、[CDC/POR 专项测试](rtl/README.md#验证)、拓扑仿真、分步复用检查和双时钟互连传输。`make soc-fabric` 可以单独运行互连测试。
+
+使用 Vivado 时，可先设置环境变量 `SOCGEN_VIVADO_SETTINGS` 指向本机 `settings64.sh`。工具已在 PATH 中时可直接执行 Make 命令。
 
 ```bash
 source tools/env/vivado.sh
 socgen_vivado_env_check
-make soc-fabric SOCGEN_SIMULATOR=xsim
 make soc-regress SOCGEN_SIMULATOR=xsim
 ```
 

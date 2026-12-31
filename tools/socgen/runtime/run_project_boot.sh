@@ -2,7 +2,7 @@
 # Generate, build and run any registered project through the common contract.
 set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-simulator=${1:?usage: run_project_boot.sh SIMULATOR PROJECT OUTPUT LOCK}
+simulator=${1:?usage: run_project_boot.sh SIMULATOR PROJECT OUTPUT LOCK [SEED [GENERATED WORK]]}
 project=${2:?missing PROJECT}
 out=${3:?missing OUTPUT}
 lock=${4:?missing LOCK}
@@ -13,6 +13,8 @@ jobs=${SOCGEN_PROJECT_BOOT_JOBS:-2}
 project=$(realpath "$project")
 out=$(realpath -m "$out")
 lock=$(realpath -m "$lock")
+generated=$(realpath -m "${6:-$out/generated}")
+work=$(realpath -m "${7:-$out/simulation}")
 # Validate before clearing build artifacts. In particular, never erase an input.
 [[ -f $project && ! -d $lock && $out == "$repo_root/build/"* && $lock == "$repo_root/build/"* &&
    ( ! -e $out || -d $out ) && ( ! -e $lock || -f $lock ) &&
@@ -31,7 +33,8 @@ fi
 # Allocation locks persist across disposable runs to preserve locked_auto
 # addresses and IRQs when the project changes.
 mkdir -p "$out" "$(dirname "$lock")"
-stage=lock
+stage=generate
+printf '%s\n' "$project" "$simulator" >"$out/.socgen-run"
 finish_project() {
   local status=$? result_tmp
   if (( status != 0 )); then
@@ -44,21 +47,26 @@ finish_project() {
   exit "$status"
 }
 trap finish_project EXIT
-ruby "$repo_root/tools/socgen/socgen.rb" lock --project "$project" --lock "$lock" >"$out/lock.log" 2>&1
-stage=generate
-ruby "$repo_root/tools/socgen/socgen.rb" generate \
-  --project "$project" --lock "$lock" --out "$out/generated" >"$out/generate.log" 2>&1
-stage=verify
-ruby "$repo_root/tools/socgen/socgen.rb" verify --out "$out/generated" >"$out/verify.log" 2>&1
+if ! ruby "$repo_root/tools/socgen/socgen.rb" generate --update-lock --replace \
+  --project "$project" --lock "$lock" --out "$generated" >"$out/generate.log" 2>&1; then
+  tail -n 20 "$out/generate.log" >&2
+  exit 1
+fi
+sha256sum "$lock" >"$out/lock.log"
 stage=simulation
-if ! SOCGEN_COMPILE_CACHE="${SOCGEN_COMPILE_CACHE:-0}" bash "$repo_root/tools/socgen/runtime/run_generated_project.sh" \
-    "$out/generated" "$out/simulation" "$simulator" all >"$out/runner.log" 2>&1; then
-  echo "project boot failed; see $out/runner.log and $out/simulation/" >&2
+if ! bash "$repo_root/tools/socgen/runtime/run_generated_project.sh" \
+    "$generated" "$work" "$simulator" all "${5:-}" >"$out/runner.log" 2>&1; then
+  echo "project boot failed; see $out/runner.log and $work/" >&2
   tail -n 40 "$out/runner.log" >&2
   exit 1
 fi
 stage=organize
-ruby "$repo_root/tools/socgen/artifacts/organize_project_output.rb" "$out" "$project" >"$out/organize.log" 2>&1
+grep '^SOCGEN_.*VERIFY_PASS ' "$out/runner.log" >"$out/verify.log"
+if [[ $work != "$out/simulation" ]]; then
+  cp -a --reflink=auto "$work" "$out/simulation"
+  rm -f "$out/simulation/.socgen-project"
+fi
+ruby "$repo_root/tools/socgen/artifacts/organize_project_output.rb" "$out" "$project" "$generated" >"$out/organize.log" 2>&1
 mv "$out/organize.log" "$out/audit/organize.log"
 ruby -ryaml -rdigest -rcsv -e '
   out, project, lock, simulator = ARGV

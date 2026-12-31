@@ -1,6 +1,9 @@
 # Integration smoke for generated SoC configuration artifacts.
-# Usage: vivado -mode batch -source vivado_smoke.tcl -tclargs <socgen-output>
+# Usage: vivado -mode batch -source vivado_smoke.tcl -tclargs <socgen-output> [all|build|run]
 set out [file normalize [lindex $argv 0]]
+set action [lindex $argv 1]
+if {$action eq ""} { set action all }
+if {$action ni {all build run}} { error "expected all, build or run" }
 set xelab_threads 4
 if {[info exists ::env(SOCGEN_XELAB_THREADS)] && $::env(SOCGEN_XELAB_THREADS) ne ""} {
   if {![regexp {^[1-4]$} $::env(SOCGEN_XELAB_THREADS)]} {
@@ -38,8 +41,11 @@ if {![file exists $package] || ![file exists $wiring_contract] || ![file exists 
   exit 2
 }
 set sim_name "socgen_${config_name}_smoke_sim"
-exec xvlog -sv -work xil_defaultlib $package $wiring_contract $instance_contract $control_contract $target_port_contract $integration_shell $smoke
-exec xelab --mt $xelab_threads --timescale 1ns/1ps -s $sim_name "xil_defaultlib.socgen_${config_name}_smoke"
+if {$action ne "run"} {
+  exec xvlog -sv -work xil_defaultlib $package $wiring_contract $instance_contract $control_contract $target_port_contract $integration_shell $smoke
+  exec xelab --mt $xelab_threads --timescale 1ns/1ps -s $sim_name "xil_defaultlib.socgen_${config_name}_smoke"
+}
+if {$action eq "build"} { exit 0 }
 set result [exec xsim $sim_name -runall]
 puts $result
 foreach marker {SOCGEN_WIRING_CONTRACT_PASS SOCGEN_TARGET_INSTANCE_CONTRACT_PASS SOCGEN_CONTROL_BINDING_CONTRACT_PASS SOCGEN_SMOKE_PASS} {

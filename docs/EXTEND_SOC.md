@@ -24,14 +24,14 @@ make soc-workspace SOCGEN_INPUTS="${SOCGEN_INPUTS:?请设置完整输入包路�
   cd build/workspaces/next
 mkdir -p build/socgen/locks
 cp "$SOCGEN_INPUTS/locks/$name.yaml" "$lock"
-ruby tools/socgen/socgen.rb list-ip
+make soc-list-ip
 ```
 
 如果缺失原锁，先找回对应版本。没有锁时，`locked_auto` 会按新分配处理。直接使用 Ruby 命令时须显式传入 `--lock`，否则它默认寻找项目旁的 `my_soc.lock.yaml`。Make 默认使用上面的 `build/socgen/locks/my_soc.yaml`。
 
 ## 2. 增加一个已注册的实例
 
-本例使用[外设示例](../examples/first_ip/README.md)中的 `scratch_regs`，项目有 APB4 岛 `apb_sys` 和主端口 `core`。先确认 `list-ip` 输出中已有该类型。若没有，请返回外部包[合并注册项](INPUT_PACKAGE.md#注册新类型或变体)后重新创建工作区，或改用自己的类型和岛名。核对协议、实例上限和默认窗口。两种写法任选一种。
+本例使用[外设示例](../examples/first_ip/README.md)中的 `scratch_regs`，项目有 APB4 岛 `apb_sys` 和主端口 `core`。先确认 `make soc-list-ip` 输出中已有该类型。若没有，请返回外部包[合并注册项](INPUT_PACKAGE.md#注册新类型或变体)后重新创建工作区，或改用自己的类型和岛名。核对协议、实例上限和默认窗口。两种写法任选一种。
 
 **使用 CLI**
 
@@ -59,14 +59,16 @@ peripherals:
 ## 3. 在更新锁之前审查差异
 
 ```bash
-ruby tools/socgen/socgen.rb validate --project "$project" --lock "$lock"
+make soc-validate SOCGEN_PROJECT="$project" SOCGEN_ALLOCATION_LOCK="$lock"
 ruby tools/socgen/socgen.rb diff --project "$project" --lock "$lock"
 ruby tools/socgen/socgen.rb resolve --project "$project" --lock "$lock" --out build/review
 cat build/review/allocation_diff.yaml
 diff -u "$lock" build/review/allocation_lock.candidate.yaml || test "$?" -eq 1
 ```
 
-`diff` 显示变化类别。检查候选锁中既有地址、IRQ、局部槽位、接口 ABI 和必选角色是否有意变化。重命名实例可能改变锁的匹配关系，删除实例后旧地址仍可能由锁保留。若结果不符，先修改配置。**`make soc-generate` 和 `make soc-run` 都会写锁。**
+`diff` 显示变化类别。检查候选锁中既有地址、IRQ、局部槽位、接口 ABI 和必选角色是否有意变化。重命名实例可能改变锁的匹配关系，删除实例后旧地址仍可能由锁保留。若结果不符，先修改配置。
+
+**`make soc-generate` 和 `make soc-run` 都会在生成物校验通过后更新分配锁。** 生成阶段报错会保留原分配锁和原生成目录。后续编译或仿真失败不会撤回已经发布的生成结果。外部基线应在验证通过后再更新。
 
 ## 4. 生成和验证
 
@@ -76,7 +78,9 @@ make soc-verify SOCGEN_PROJECT="$project"
 generated="build/socgen/generated/$name/generated"
 grep -w regs1 "$generated/address_map.csv"
 cat "$generated/interrupt_map.csv"
-make soc-run SOCGEN_PROJECT="$project" SOCGEN_SIMULATOR=verilator
+make soc-build SOCGEN_PROJECT="$project" SOCGEN_SIMULATOR=verilator
+make soc-sim SOCGEN_PROJECT="$project" SOCGEN_SIMULATOR=verilator
+cat "build/socgen/sim/${name}_verilator/result.tsv"
 ```
 
 如果仍保留首个工作区，可对比 `first` 与 `next` 下同名的 `address_map.csv`、`interrupt_map.csv` 和 `socgen_devices.c`。新增一个 APB 岛内的窗口时，目标端口数量可以保持不变。

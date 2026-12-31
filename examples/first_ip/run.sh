@@ -8,7 +8,7 @@ make soc-workspace SOCGEN_INPUTS="$example" SOCGEN_WORKSPACE="$workspace"
 cd "build/workspaces/$workspace"
 
 project=soc/projects/demo.yaml
-ruby tools/socgen/socgen.rb list-ip
+make soc-list-ip
 ruby tools/socgen/socgen.rb add --project "$project" --type scratch_regs --name regs1
 ruby -ryaml - "$project" <<'RUBY'
 require './tools/socgen/lib/catalog/catalog_loader'
