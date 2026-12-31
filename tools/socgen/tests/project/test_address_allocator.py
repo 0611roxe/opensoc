@@ -7,6 +7,38 @@ from socgen.lib.support import delete, dig, inspect_value, stringify
 
 
 class TestAddressAllocator(unittest.TestCase):
+    def test_zero_base_survives_removal_and_reallocation(self):
+        options = dict(pools={"ram": {"start": 0, "end": 64}}, address_width=8)
+        request = {"name": "a", "pool": "ram", "size": 4}
+        for fields in (
+            {"address": {"mode": "fixed", "base": 0}},
+            {"mode": "fixed", "base": 0},
+            {"address": "preferred", "start": 0},
+        ):
+            with self.subTest(fields=fields):
+                result = address_allocator.allocate(**options, windows=[{**request, **fields}])
+                self.assertEqual(result["windows"][0]["requested_base"], 0)
+        lock = {"addresses": {"old": {"base": 0, "size": 4, "pool": "ram"}}}
+        removed = address_allocator.allocate(**options, windows=[], previous_lock=lock)
+        self.assertEqual(removed["windows"], [])
+        old = removed["lock"]["addresses"]["old"]
+        self.assertEqual((old["base"], old["start"]), (0, 0))
+        result = address_allocator.allocate(**options, requests=[request], lock=removed["lock"])
+        self.assertEqual(result["allocations"]["a"]["base"], 4)
+        self.assertNotIn("start", lock["addresses"]["old"])
+
+    def test_invalid_lock_is_not_treated_as_free_space(self):
+        options = dict(pools={"ram": {"start": 0, "end": 64}}, address_width=8, requests=[])
+        for lock in (
+            [],
+            {"addresses": []},
+            {"old": {"start": 4, "base": 0, "size": 4, "pool": "ram"}},
+            {"old": {"base": 0, "size": 0, "pool": "ram"}},
+        ):
+            with self.subTest(lock=lock), self.assertRaises(diagnostics.Error) as error:
+                address_allocator.allocate(**options, lock=lock)
+            self.assertEqual(error.exception.code, "SOCGEN-E420")
+
     def test_contract(self):
         POOLS = {
             "memory": {"start": 0, "end": 32768, "alignment": 4096},

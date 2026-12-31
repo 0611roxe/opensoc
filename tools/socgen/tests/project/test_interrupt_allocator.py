@@ -6,6 +6,27 @@ from socgen.lib.support import dig, inspect_value, items, lookup, stringify
 
 
 class TestInterruptAllocator(unittest.TestCase):
+    def test_empty_request_retains_removed_sources(self):
+        lock = {"old": {"source": 1}}
+        empty = interrupt_allocator.allocate(interrupts=[], source_count=3, previous_lock=lock)
+        self.assertEqual(empty["interrupts"], [])
+        self.assertEqual(empty["lock"]["interrupts"], lock)
+        result = interrupt_allocator.allocate(
+            requests=[{"name": "a"}], max_source=2, lock=empty["lock"]
+        )
+        self.assertEqual(result["allocations"]["a"]["source"], 2)
+
+    def test_zero_source_cannot_be_hidden_by_a_fallback(self):
+        request = {"name": "a", "irq": {"mode": "fixed", "source": 0}, "source": 2}
+        with self.assertRaisesRegex(diagnostics.Error, "reserved PLIC source 0"):
+            interrupt_allocator.allocate(interrupts=[request], max_source=3)
+
+    def test_invalid_lock_is_not_treated_as_free_sources(self):
+        for lock in ([], {"interrupts": []}):
+            with self.subTest(lock=lock), self.assertRaises(diagnostics.Error) as error:
+                interrupt_allocator.allocate(requests=[], max_source=3, lock=lock)
+            self.assertEqual(error.exception.code, "SOCGEN-E421")
+
     def test_contract(self):
 
         def allocate(interrupts, *, max_source=8, lock=None):

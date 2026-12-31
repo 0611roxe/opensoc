@@ -35,20 +35,14 @@ PROJECT_TOOL_INPUTS = (
         for name in (
             "socgen.py",
             "lib/cli/project.py",
+            "lib/compiler/config_loader.py",
             "lib/support.py",
-            "lib/project/project_template.py",
-            "lib/project/project_resolver.py",
-            "lib/project/project_model.py",
-            "lib/project/project_schema_validator.py",
             "lib/catalog/catalog_loader.py",
-            "lib/project/platform_profile_loader.py",
-            "lib/project/platform_profile_validator.py",
             "lib/catalog/source_bundle_loader.py",
             "lib/catalog/core_catalog_loader.py",
-            "lib/project/address_allocator.py",
-            "lib/project/interrupt_allocator.py",
         )
     )
+    + tuple(sorted((ROOT / "tools" / "socgen" / "lib" / "project").glob("*.py")))
     + (
         ROOT / "soc" / "project_schema.yaml",
         ROOT / "soc" / "source_bundles.yaml",
