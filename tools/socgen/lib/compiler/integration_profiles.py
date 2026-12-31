@@ -5,7 +5,6 @@ from pathlib import Path
 
 from socgen.lib.compiler.config_values import (
     fail_config,
-    integer,
     stringify_keys,
 )
 from socgen.lib.compiler.manifest_sources import (
@@ -233,17 +232,15 @@ def select_integration_profiles(
                 fail_config(
                     f"integration profile {stringify(manifest.get('name'))} binds undefined target {stringify(binding.get('target'))}"
                 )
-            if stringify(target.get("protocol")) != binding.get("protocol"):
+            if target.protocol != binding["protocol"]:
                 fail_config(
                     f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} protocol mismatch"
                 )
-            if integer(
-                target.get("data_width"), f"target {stringify(binding.get('target'))}.data_width"
-            ) != binding.get("data_width"):
+            if target.data_width != binding["data_width"]:
                 fail_config(
                     f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} width mismatch"
                 )
-            if stringify(target.get("clock_domain")) != binding.get("clock_domain"):
+            if target.clock_domain != binding["clock_domain"]:
                 fail_config(
                     f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} clock mismatch"
                 )

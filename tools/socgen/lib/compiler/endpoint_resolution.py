@@ -1,8 +1,9 @@
-"""Validate bus endpoints and resolve target providers, master modes and clock domains."""
+"""Parse ordered endpoints and match their protocol and capability contracts."""
 
-import socgen.lib.catalog.provider_resolver as provider_resolver
-import socgen.lib.planning.capability_planner as capability_planner
-import socgen.lib.project.resource_allocator as resource_allocator
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Literal
+
 from socgen.lib.compiler.config_values import (
     Fabric,
     array_value,
@@ -12,316 +13,222 @@ from socgen.lib.compiler.config_values import (
     name_value,
 )
 from socgen.lib.compiler.schema_validator import FABRIC_BACKENDS
-from socgen.lib.support import (
-    difference,
-    has_value,
-    items,
-    lookup,
-    stringify,
-    unique,
-)
+from socgen.lib.planning import capability_planner
+from socgen.lib.project import resource_allocator
+from socgen.lib.support import freeze, stringify
 
 
-def validate_endpoints(config):
-    masters = resource_allocator.array(
-        array_value(config.get("masters"), "masters"), label="masters"
-    )
+@dataclass(frozen=True, kw_only=True)
+class Endpoint:
+    """Bus properties used by planners, plus the original indexed record for serialization."""
+
+    name: str
+    direction: Literal["ingress", "target"]
+    protocol: str
+    data_width: int
+    id_width: int
+    clock_domain: str
+    reset_owner: str
+    force_cdc: bool
+    record: dict
+
+    @classmethod
+    def parse(
+        cls, name: str, entry: dict, direction: Literal["ingress", "target"], domains: dict
+    ) -> "Endpoint":
+        master = direction == "ingress"
+        kind = "master" if master else "target"
+        label = f"{kind} {name}"
+        protocol = stringify(entry.get("protocol"))
+        protocols = ("axi4", "ahb_lite") if master else ("axi4", "ahb_lite", "apb3", "apb4")
+        if protocol not in protocols:
+            fail_config(f"{label} has unsupported protocol {protocol}")
+        width = integer(entry.get("data_width"), f"{label}.data_width")
+        if width not in (32, 64):
+            fail_config(f"{label} has invalid data width")
+        if not master and protocol != "axi4" and width != 32:
+            fail_config(f"{label}: {protocol} must be 32-bit")
+        id_width = integer(entry.get("id_width", None if master else 0), f"{label}.id_width")
+        if id_width < 0:
+            fail_config(f"{label} has invalid id width")
+        domain = stringify(entry.get("clock_domain"))
+        if not domain:
+            fail_config(f"{label} is missing clock_domain")
+        if domain not in domains:
+            fail_config(f"unknown clock_domain {domain}")
+        return cls(
+            name=name,
+            direction=direction,
+            protocol=protocol,
+            data_width=width,
+            id_width=id_width,
+            clock_domain=domain,
+            force_cdc=entry.get("cdc") is True,
+            reset_owner=stringify(domains[domain].get("source", "soc")),
+            record=freeze(entry),
+        )
+
+    def planner_input(self) -> dict:
+        return {
+            "name": self.name,
+            "direction": self.direction,
+            "protocol": self.protocol,
+            "data_width": self.data_width,
+            "id_width": self.id_width,
+            "clock_domain": self.clock_domain,
+            "reset_owner": self.reset_owner,
+            "force_cdc": self.force_cdc,
+        }
+
+
+@dataclass(frozen=True, kw_only=True)
+class Endpoints:
+    masters: dict[str, Endpoint]
+    targets: dict[str, Endpoint]
+    clock_domains: dict[str, dict]
+
+    @property
+    def master_records(self) -> list[dict]:
+        return [master.record for master in self.masters.values()]
+
+    @property
+    def target_records(self) -> dict[str, dict]:
+        return {name: target.record for name, target in self.targets.items()}
+
+
+def resolve_endpoints(config: dict, fabric: Fabric, backend: str) -> Endpoints:
+    domains = map_value(config.get("clock_domains"), "clock_domains")
+    for name, domain in domains.items():
+        map_value(domain, f"clock_domain {name}")
+        for field in ("clock", "reset"):
+            if not stringify(domain.get(field)):
+                fail_config(f"clock_domain {name} is missing {field}")
+    if backend in FABRIC_BACKENDS and fabric.clock_domain not in domains:
+        fail_config(f"fabric refers to unknown clock_domain {fabric.clock_domain}")
+
+    masters = {}
+    for entry in resource_allocator.array(config.get("masters"), label="masters"):
+        name = name_value(entry["name"], "master.name")
+        masters[name] = Endpoint.parse(name, entry, "ingress", domains)
     if not masters:
         fail_config("at least one master is required")
-    master_names = [name_value(entry.get("name"), "master.name") for entry in masters]
-    if len(unique(master_names)) != len(master_names):
-        fail_config("master names must be unique")
-    for index, master in enumerate(masters):
-        map_value(master, f"master[{index}]")
-        protocol = stringify(master.get("protocol"))
-        width = integer(master.get("data_width"), f"master {master_names[index]}.data_width")
-        id_width = integer(master.get("id_width"), f"master {master_names[index]}.id_width")
-        if protocol not in ["axi4", "ahb_lite"]:
-            fail_config(f"master {master_names[index]} has unsupported protocol {protocol}")
-        if width not in [32, 64]:
-            fail_config(f"master {master_names[index]} has invalid data width")
-        if id_width < 0:
-            fail_config(f"master {master_names[index]} has invalid id width")
-        if not stringify(master.get("clock_domain")):
-            fail_config(f"master {master_names[index]} is missing clock_domain")
-    targets = resource_allocator.mapping(
-        map_value(config.get("targets"), "targets"), label="targets"
-    )
+    targets = {}
+    for name, entry in resource_allocator.mapping(config.get("targets"), label="targets").items():
+        name_value(name, "target.name")
+        targets[name] = Endpoint.parse(name, entry, "target", domains)
     if not targets:
         fail_config("at least one target is required")
-    target_names = [name_value(name, "target.name") for name in list(targets.keys())]
-    for name, target in items(targets):
-        map_value(target, f"target {name}")
-        protocol = stringify(target.get("protocol"))
-        width = integer(target.get("data_width"), f"target {name}.data_width")
-        id_width = integer(target.get("id_width") or 0, f"target {name}.id_width")
-        if protocol not in ["axi4", "apb3", "apb4", "ahb_lite"]:
-            fail_config(f"target {name} has unsupported protocol {protocol}")
-        if width not in [32, 64]:
-            fail_config(f"target {name} has invalid data width")
-        if id_width < 0:
-            fail_config(f"target {name} has invalid id width")
-        if not stringify(target.get("clock_domain")):
-            fail_config(f"target {name} is missing clock_domain")
-        if protocol in ["apb3", "apb4", "ahb_lite"] and width != 32:
-            fail_config(f"target {name}: {protocol} must be 32-bit")
-    return masters, master_names, targets, target_names
-
-
-def bind_target_providers(adapter_catalog, backend, ip_manifests, target_names, targets):
-    provider_by_target = {}
-    if has_value(adapter_catalog):
-        for manifest in ip_manifests:
-            for binding in manifest.get("target_bindings"):
-                target_name = binding.get("target")
-                if target_name not in targets:
-                    fail_config(
-                        f"IP manifest {stringify(manifest.get('name'))} binds undefined target {target_name}"
-                    )
-                if target_name in provider_by_target:
-                    fail_config(f"target {target_name} has multiple IP manifest providers")
-                provider_by_target[target_name] = [manifest.get("name"), binding]
-        for target_name in target_names:
-            provider = lookup(provider_by_target, target_name)
-            if (
-                provider
-                and adapter_catalog
-                and (not has_value(lookup(provider, 1).get("capabilities")))
-                and ("provider_class" in targets[target_name])
-            ):
-                requested_class = name_value(
-                    targets[target_name].get("provider_class"),
-                    f"target {target_name}.provider_class",
-                )
-
-                def match_provider_binding(manifest):
-                    provider_class = next(
-                        (
-                            entry
-                            for entry in manifest.get("provider_classes", [])
-                            if entry.get("name") == requested_class
-                        ),
-                        None,
-                    )
-                    if has_value(provider_class):
-                        return [manifest.get("name"), provider_class]
-
-                matches = [
-                    entry
-                    for entry in (match_provider_binding(manifest) for manifest in ip_manifests)
-                    if entry is not None and entry is not False
-                ]
-                if not matches:
-                    fail_config(
-                        f"target {target_name} provider class {stringify(requested_class)} is undefined"
-                    )
-                if len(matches) > 1:
-                    fail_config(
-                        f"target {target_name} provider class {stringify(requested_class)} is ambiguous"
-                    )
-                (class_manifest, provider_class) = lookup(matches, 0)
-                target = targets[target_name]
-                if stringify(target.get("protocol")) not in provider_class.get("protocols"):
-                    fail_config(
-                        f"target {target_name} protocol is unsupported by provider class {stringify(requested_class)}"
-                    )
-                if integer(
-                    target.get("data_width"), f"target {target_name}.data_width"
-                ) not in provider_class.get("data_widths"):
-                    fail_config(
-                        f"target {target_name} width is unsupported by provider class {stringify(requested_class)}"
-                    )
-                lookup(provider, 1)["capabilities"] = provider_class.get("capabilities")
-                lookup(provider, 1)["provider_class"] = requested_class
-                provider[0] = (
-                    f"{stringify(lookup(provider, 0))}+{stringify(class_manifest)}:{stringify(requested_class)}"
-                )
-            if not has_value(provider) and "provider_class" in targets[target_name]:
-                requested_class = name_value(
-                    targets[target_name].get("provider_class"),
-                    f"target {target_name}.provider_class",
-                )
-
-                def match_provider_class(manifest):
-                    provider_class = next(
-                        (
-                            entry
-                            for entry in manifest.get("provider_classes", [])
-                            if entry.get("name") == requested_class
-                        ),
-                        None,
-                    )
-                    if has_value(provider_class):
-                        return [manifest.get("name"), provider_class]
-
-                matches = [
-                    entry
-                    for entry in (match_provider_class(manifest) for manifest in ip_manifests)
-                    if entry is not None and entry is not False
-                ]
-                if not matches:
-                    fail_config(
-                        f"target {target_name} provider class {stringify(requested_class)} is undefined"
-                    )
-                if len(matches) > 1:
-                    fail_config(
-                        f"target {target_name} provider class {stringify(requested_class)} is ambiguous"
-                    )
-                (provider_name, provider_class) = lookup(matches, 0)
-                target = targets[target_name]
-                if stringify(target.get("protocol")) not in provider_class.get("protocols"):
-                    fail_config(
-                        f"target {target_name} protocol is unsupported by provider class {stringify(requested_class)}"
-                    )
-                if integer(
-                    target.get("data_width"), f"target {target_name}.data_width"
-                ) not in provider_class.get("data_widths"):
-                    fail_config(
-                        f"target {target_name} width is unsupported by provider class {stringify(requested_class)}"
-                    )
-                binding = {
-                    "target": target_name,
-                    "protocol": stringify(target.get("protocol")),
-                    "data_width": integer(
-                        target.get("data_width"), f"target {target_name}.data_width"
-                    ),
-                    "clock_domain": stringify(target.get("clock_domain")),
-                    "fabric_port": target_name,
-                    "fabric_index": None,
-                    "instance_module": provider_class.get("instance_module"),
-                    "integration_owner": provider_class.get("integration_owner"),
-                    "capabilities": provider_class.get("capabilities"),
-                    "provider_class": requested_class,
-                }
-                provider = [f"{stringify(provider_name)}:{stringify(requested_class)}", binding]
-                provider_by_target[target_name] = provider
-            if not has_value(provider):
-                fail_config(
-                    f"{stringify(backend)} target {target_name} has no IP manifest provider"
-                )
-            (provider_name, binding) = provider
-            target = targets[target_name]
-            if binding.get("protocol") != stringify(target.get("protocol")):
-                fail_config(
-                    f"target {target_name} protocol mismatches IP manifest {stringify(provider_name)}"
-                )
-            if binding.get("data_width") != integer(
-                target.get("data_width"), f"target {target_name}.data_width"
-            ):
-                fail_config(
-                    f"target {target_name} width mismatches IP manifest {stringify(provider_name)}"
-                )
-            if binding.get("clock_domain") != stringify(target.get("clock_domain")):
-                fail_config(
-                    f"target {target_name} clock domain mismatches IP manifest {stringify(provider_name)}"
-                )
-            if adapter_catalog and (not has_value(binding.get("capabilities"))):
-                fail_config(
-                    f"target {target_name} provider {stringify(provider_name)} lacks capability contract"
-                )
-    return provider_by_target
-
-
-def resolve_domains_and_masters(
-    adapter_catalog,
-    fabric: Fabric,
-    backend,
-    config,
-    ip_manifests,
-    masters,
-    provider_by_target,
-    target_names,
-    targets,
-):
-    clock_domains = map_value(config.get("clock_domains"), "clock_domains")
-    for name, domain in items(clock_domains):
-        map_value(domain, f"clock_domain {name}")
-        if not stringify(domain.get("clock")):
-            fail_config(f"clock_domain {name} is missing clock")
-        if not stringify(domain.get("reset")):
-            fail_config(f"clock_domain {name} is missing reset")
-    known_domains = set(clock_domains)
-    if backend in FABRIC_BACKENDS and fabric.clock_domain not in known_domains:
-        fail_config(f"fabric refers to unknown clock_domain {fabric.clock_domain}")
-    for entry in masters + list(targets.values()):
-        domain = stringify(entry.get("clock_domain"))
-        if domain not in known_domains:
-            fail_config(f"unknown clock_domain {domain}")
-    provider_modes = provider_resolver.modes(config)
-    master_implementations = provider_resolver.resolve_master_implementations(
-        masters=masters,
-        manifests=ip_manifests,
-        modes=provider_modes,
-        address_width=fabric.address_width,
+    return Endpoints(
+        masters=freeze(masters), targets=freeze(targets), clock_domains=freeze(domains)
     )
-    if has_value(adapter_catalog):
-        for target_name in target_names:
-            (provider_name, binding) = provider_by_target[target_name]
-            target = targets[target_name]
-            capabilities = binding["capabilities"]
-            endpoint = {
-                "name": target_name,
-                "direction": "target",
-                "protocol": stringify(target.get("protocol")),
-                "data_width": integer(target.get("data_width"), f"target {target_name}.data_width"),
-                "id_width": integer(target.get("id_width") or 0, f"target {target_name}.id_width"),
-                "clock_domain": stringify(target.get("clock_domain")),
-                "reset_owner": stringify(
-                    clock_domains[stringify(target.get("clock_domain"))].get("source", "soc")
-                ),
-                "isolation": target.get("isolation", False) is True,
-                "transaction": map_value(
-                    target.get("transaction", {}), f"target {target_name}.transaction"
-                ),
-            }
-            requested = capability_planner.endpoint_capabilities(endpoint)
-            if endpoint.get("id_width") not in capabilities.get("id_widths"):
-                fail_config(
-                    f"target {target_name} ID width is unsupported by provider {stringify(provider_name)}"
-                )
-            missing_bursts = difference(
-                requested.get("burst_types"), capabilities.get("burst_types")
-            )
-            if missing_bursts:
-                fail_config(
-                    f"target {target_name} burst types are unsupported by provider {stringify(provider_name)}: {stringify(','.join(map(stringify, missing_bursts)))}"
-                )
-            if requested.get("max_burst_length") > capabilities.get("max_burst_length"):
-                fail_config(
-                    f"target {target_name} burst length exceeds provider {stringify(provider_name)}"
-                )
-            if requested.get("max_outstanding") > capabilities.get("max_outstanding"):
-                fail_config(
-                    f"target {target_name} outstanding exceeds provider {stringify(provider_name)}"
-                )
-            if requested.get("ordering") != capabilities.get("ordering"):
-                fail_config(
-                    f"target {target_name} ordering mismatches provider {stringify(provider_name)}"
-                )
-            if requested.get("posted_write") and (not has_value(capabilities.get("posted_write"))):
-                fail_config(
-                    f"target {target_name} posted write is unsupported by provider {stringify(provider_name)}"
-                )
-            if requested.get("response") != capabilities.get("response"):
-                fail_config(
-                    f"target {target_name} response semantics mismatch provider {stringify(provider_name)}"
-                )
-            if requested.get("reset_owner") != capabilities.get("reset_owner"):
-                fail_config(
-                    f"target {target_name} reset owner mismatches provider {stringify(provider_name)}"
-                )
-            if requested.get("isolation") and (not has_value(capabilities.get("isolation"))):
-                fail_config(
-                    f"target {target_name} isolation is unsupported by provider {stringify(provider_name)}"
-                )
-            missing_modes = difference(provider_modes, capabilities.get("modes"))
-            if missing_modes:
-                fail_config(
-                    f"target {target_name} provider {stringify(provider_name)} lacks modes: {stringify(','.join(map(stringify, missing_modes)))}"
-                )
-    return (
-        clock_domains,
-        known_domains,
-        provider_modes,
-        master_implementations,
+
+
+@dataclass(frozen=True)
+class TargetProvider:
+    name: str
+    capabilities: dict
+
+
+def _match_provider(
+    target: Endpoint, explicit: tuple[str, dict] | None, classes: dict, backend: str
+) -> TargetProvider:
+    """Explicit bindings own the port. A named class can supply missing capabilities."""
+    label = f"target {target.name}"
+    source, binding = explicit if explicit is not None else ("", {})
+    capabilities = binding.get("capabilities")
+    if capabilities is None and "provider_class" in target.record:
+        requested = name_value(target.record["provider_class"], f"{label}.provider_class")
+        matches = classes.get(requested, [])
+        if not matches:
+            fail_config(f"{label} provider class {requested} is undefined")
+        if len(matches) != 1:
+            fail_config(f"{label} provider class {requested} is ambiguous")
+        manifest, provider = matches[0]
+        if target.protocol not in provider["protocols"]:
+            fail_config(f"{label} protocol is unsupported by provider class {requested}")
+        if target.data_width not in provider["data_widths"]:
+            fail_config(f"{label} width is unsupported by provider class {requested}")
+        source = f"{source}+" if source else ""
+        source += f"{manifest}:{requested}"
+        capabilities = provider["capabilities"]
+    if not source:
+        fail_config(f"{backend} {label} has no IP manifest provider")
+    if explicit is not None:
+        for field, value, description in (
+            ("protocol", target.protocol, "protocol"),
+            ("data_width", target.data_width, "width"),
+            ("clock_domain", target.clock_domain, "clock domain"),
+        ):
+            if binding.get(field) != value:
+                fail_config(f"{label} {description} mismatches IP manifest {source}")
+    if capabilities is None:
+        fail_config(f"{label} provider {source} lacks capability contract")
+    return TargetProvider(source, freeze(capabilities))
+
+
+def _check_capabilities(target: Endpoint, provider: TargetProvider, modes: list[str]) -> None:
+    label = f"target {target.name}"
+    source = provider.name
+    capabilities = provider.capabilities
+    requested = capability_planner.endpoint_capabilities(
+        {
+            **target.planner_input(),
+            "isolation": target.record.get("isolation") is True,
+            "transaction": map_value(target.record.get("transaction", {}), f"{label}.transaction"),
+        }
     )
+    if target.id_width not in capabilities["id_widths"]:
+        fail_config(f"{label} ID width is unsupported by provider {source}")
+    bursts = array_value(requested["burst_types"], f"{label}.transaction.burst_types")
+    missing = [burst for burst in bursts if burst not in capabilities["burst_types"]]
+    if missing:
+        fail_config(
+            f"{label} burst types are unsupported by provider {source}: {','.join(map(str, missing))}"
+        )
+    for key, description in (
+        ("max_burst_length", "burst length"),
+        ("max_outstanding", "outstanding"),
+    ):
+        limit = integer(requested[key], f"{label}.transaction.{key}")
+        if limit < 1:
+            fail_config(f"{label}.transaction.{key} must be positive")
+        if limit > capabilities[key]:
+            fail_config(f"{label} {description} exceeds provider {source}")
+    if requested["ordering"] != capabilities["ordering"]:
+        fail_config(f"{label} ordering mismatches provider {source}")
+    if requested["posted_write"] and not capabilities["posted_write"]:
+        fail_config(f"{label} posted write is unsupported by provider {source}")
+    if requested["response"] != capabilities["response"]:
+        fail_config(f"{label} response semantics mismatch provider {source}")
+    if requested["reset_owner"] != capabilities["reset_owner"]:
+        fail_config(f"{label} reset owner mismatches provider {source}")
+    if requested["isolation"] and not capabilities["isolation"]:
+        fail_config(f"{label} isolation is unsupported by provider {source}")
+    missing_modes = [mode for mode in modes if mode not in capabilities["modes"]]
+    if missing_modes:
+        fail_config(f"{label} provider {source} lacks modes: {','.join(missing_modes)}")
+
+
+def bind_target_providers(
+    targets: dict[str, Endpoint], manifests: list[dict], modes: list[str], backend: str
+) -> dict[str, TargetProvider]:
+    bindings = {}
+    classes = defaultdict(list)
+    for manifest in manifests:
+        source = manifest["name"]
+        for binding in manifest["target_bindings"]:
+            name = binding["target"]
+            if name not in targets:
+                fail_config(f"IP manifest {source} binds undefined target {name}")
+            if name in bindings:
+                fail_config(f"target {name} has multiple IP manifest providers")
+            bindings[name] = (source, binding)
+        for provider in manifest.get("provider_classes", []):
+            classes[provider["name"]].append((source, provider))
+
+    providers = {}
+    for name, target in targets.items():
+        provider = _match_provider(target, bindings.get(name), classes, backend)
+        _check_capabilities(target, provider, modes)
+        providers[name] = provider
+    return providers

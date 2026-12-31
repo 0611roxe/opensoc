@@ -8,6 +8,7 @@ import socgen.lib.artifacts.source_inventory as source_inventory_module
 import socgen.lib.compiler.compiler as compiler
 import socgen.lib.contracts.cfg_abi as cfg_abi_module
 import socgen.lib.planning.capability_planner as capability_planner
+from socgen.lib.catalog import provider_resolver
 from socgen.lib.compiler.address_map import (
     resolve_islands_and_interrupts,
     resolve_regions,
@@ -22,9 +23,9 @@ from socgen.lib.compiler.config_values import (
     stringify_keys,
 )
 from socgen.lib.compiler.endpoint_resolution import (
+    TargetProvider,
     bind_target_providers,
-    resolve_domains_and_masters,
-    validate_endpoints,
+    resolve_endpoints,
 )
 from socgen.lib.compiler.fabric_paths import plan_paths, validate_backend
 from socgen.lib.compiler.integration_profiles import select_integration_profiles
@@ -119,7 +120,7 @@ def validate_software(backend, config, region_data):
     return software, software_paths
 
 
-def _normalized_manifest(manifest):
+def _normalized_manifest(manifest: dict, providers: dict[str, TargetProvider]) -> dict:
     entry = {
         "name": manifest.get("name"),
         "path": manifest.get("path"),
@@ -141,9 +142,9 @@ def _normalized_manifest(manifest):
                 "fabric_index": binding.get("fabric_index"),
                 "instance_module": binding.get("instance_module"),
                 "integration_owner": binding.get("integration_owner"),
-                "capabilities": stringify_keys(binding.get("capabilities"))
-                if has_value(binding.get("capabilities"))
-                else None,
+                "capabilities": providers[binding["target"]].capabilities
+                if binding["target"] in providers
+                else binding.get("capabilities"),
             }
             for binding in manifest.get("target_bindings")
         ],
@@ -174,25 +175,21 @@ def resolve(
     settings = verification_settings.resolve(config)
     ip_manifests = _manifests(config, backend, root)
     fabric = Fabric.parse(config["fabric"])
-    masters, master_names, targets, target_names = validate_endpoints(config)
-    provider_by_target = bind_target_providers(
-        adapter_catalog, backend, ip_manifests, target_names, targets
+    endpoints = resolve_endpoints(config, fabric, backend)
+    clock_domains = endpoints.clock_domains
+    masters, targets = endpoints.master_records, endpoints.target_records
+    master_names, target_names = list(endpoints.masters), list(endpoints.targets)
+    provider_modes = provider_resolver.modes(config)
+    providers = (
+        bind_target_providers(endpoints.targets, ip_manifests, provider_modes, backend)
+        if adapter_catalog is not None
+        else {}
     )
-    (
-        clock_domains,
-        known_domains,
-        provider_modes,
-        master_implementations,
-    ) = resolve_domains_and_masters(
-        adapter_catalog,
-        fabric,
-        backend,
-        config,
-        ip_manifests,
-        masters,
-        provider_by_target,
-        target_names,
-        targets,
+    master_implementations = provider_resolver.resolve_master_implementations(
+        masters=masters,
+        manifests=ip_manifests,
+        modes=provider_modes,
+        address_width=fabric.address_width,
     )
     region_names, region_data, reference_map_path = resolve_regions(
         fabric.address_width, config, master_names, target_names, root=root
@@ -208,7 +205,7 @@ def resolve(
         targets,
     )
     island_data, peripheral_data, interrupt_data = resolve_islands_and_interrupts(
-        fabric.address_width, config, known_domains, region_data, region_names, targets
+        fabric.address_width, config, clock_domains, region_data, region_names, targets
     )
     validate_backend(
         adapter_catalog,
@@ -224,7 +221,7 @@ def resolve(
         clock_domains,
         interrupt_data,
         ip_manifests,
-        targets,
+        endpoints.targets,
         root=root,
         resolve=compiler_input.request.resolve_profile,
     )
@@ -320,7 +317,7 @@ def resolve(
         "peripherals": peripheral_data,
         "interrupts": interrupt_data,
         "clock_domains": clock_domains,
-        "ip_manifests": [_normalized_manifest(manifest) for manifest in ip_manifests],
+        "ip_manifests": [_normalized_manifest(manifest, providers) for manifest in ip_manifests],
         "software": software,
         "configuration_abi": {
             "schema": cfg_abi.schema,
