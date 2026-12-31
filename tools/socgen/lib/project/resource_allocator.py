@@ -1,71 +1,51 @@
-import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import (
-    items,
-    lookup,
-    parse_int,
-    sorted_entries,
-    stringify,
-    unique,
-)
+"""Assign stable indices to named YAML resources without mutating the input."""
+
+from socgen.lib.diagnostics import Error
+from socgen.lib.support import parse_int, stringify
 
 
-def array(entries, *, label, name_key="name"):
-    try:
-        if not isinstance(entries, list):
-            reject_input(f"{label} must be an array")
-        names = [stringify(entry[name_key]) for entry in entries]
-        if len(unique(names)) != len(names):
-            reject_input(f"{label} names must be unique")
-
-        def build_ordered(entry):
-            return stringify(entry[name_key])
-
-        ordered = order(entries, label=label, callback=build_ordered)
-        return [{**entry, **{"index": index}} for index, entry in enumerate(ordered)]
-    except KeyError:
-        return reject_input(f"{label} entry is missing {stringify(name_key)}")
+def array(entries: list, *, label: str, name_key: str = "name") -> list[dict]:
+    if not isinstance(entries, list):
+        reject_input(f"{label} must be an array")
+    pairs = []
+    for position, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            reject_input(f"{label}[{position}] must be a map")
+        if name_key not in entry:
+            reject_input(f"{label}[{position}] is missing {name_key}")
+        pairs.append((stringify(entry[name_key]), entry))
+    return list(_allocate(pairs, label).values())
 
 
-def mapping(entries, *, label):
+def mapping(entries: dict, *, label: str) -> dict[str, dict]:
     if not isinstance(entries, dict):
         reject_input(f"{label} must be a map")
-    pairs = [[stringify(name), entry] for (name, entry) in items(entries)]
-
-    def build_ordered_2(pair):
-        return lookup(pair, 0)
-
-    def build_ordered_3(pair):
-        return lookup(pair, -1).get("index")
-
-    ordered = order(pairs, label=label, index_value=build_ordered_3, callback=build_ordered_2)
-    return {name: {**entry, **{"index": index}} for index, (name, entry) in enumerate(ordered)}
+    pairs = []
+    for name, entry in entries.items():
+        if not isinstance(entry, dict):
+            reject_input(f"{label}.{name} must be a map")
+        pairs.append((stringify(name), entry))
+    return _allocate(pairs, label)
 
 
-def make_module(entry):
-    return entry.get("index")
+def _allocate(pairs: list[tuple[str, dict]], label: str) -> dict[str, dict]:
+    if len({name for name, _ in pairs}) != len(pairs):
+        reject_input(f"{label} names must be unique")
+    indices = [entry.get("index") for _, entry in pairs]
+    if all(index is None for index in indices):
+        ordered = sorted(pairs, key=lambda pair: pair[0].lower())
+    else:
+        if any(index is None for index in indices):
+            reject_input(f"{label} must specify index for every entry or none")
+        try:
+            parsed = [parse_int(index, 0) for index in indices]
+        except (ValueError, TypeError):
+            reject_input(f"{label} index must be an integer")
+        if sorted(parsed) != list(range(len(pairs))):
+            reject_input(f"{label} indices must be unique and contiguous 0..{len(pairs) - 1}")
+        ordered = [pair for _, pair in sorted(zip(parsed, pairs, strict=True))]
+    return {name: {**entry, "index": index} for index, (name, entry) in enumerate(ordered)}
 
 
-def order(entries, *, label, index_value=make_module, callback=None):
-    indexed = sum(index_value(entry) is not None for entry in entries)
-    if indexed == 0:
-        return sorted_entries(entries, key=lambda entry: callback(entry).lower())
-    if indexed != len(entries):
-        reject_input(f"{label} must specify index for every entry or none")
-    indices = [parse_index(index_value(entry), label) for entry in entries]
-    expected = list(range(0, len(entries)))
-    if sorted_entries(indices) != expected:
-        reject_input(
-            f"{label} indices must be unique and contiguous 0..{stringify(len(entries) - 1)}"
-        )
-    return sorted_entries(entries, key=lambda entry: parse_index(index_value(entry), label))
-
-
-def parse_index(value, label):
-    try:
-        return parse_int(stringify(value), 0)
-    except (ValueError, TypeError):
-        return reject_input(f"{label} index must be an integer")
-
-
-def reject_input(message):
-    raise diagnostics.Error(message, code="SOCGEN-E410", context="resource allocation")
+def reject_input(message: str):
+    raise Error(message, code="SOCGEN-E410", context="resource allocation")

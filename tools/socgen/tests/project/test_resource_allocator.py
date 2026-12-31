@@ -5,6 +5,28 @@ import socgen.lib.project.resource_allocator as resource_allocator
 
 
 class TestResourceAllocator(unittest.TestCase):
+    def test_invalid_entries_identify_the_yaml_location(self):
+        for loader, data, label, location in [
+            (resource_allocator.array, [None], "masters", "masters[0]"),
+            (resource_allocator.mapping, {"ram": None}, "targets", "targets.ram"),
+            (resource_allocator.array, [{"name": "ok"}, 42], "regions", "regions[1]"),
+            (resource_allocator.array, [{}], "masters", "masters[0]"),
+        ]:
+            with self.subTest(location=location), self.assertRaises(diagnostics.Error) as caught:
+                loader(data, label=label)
+            self.assertEqual(caught.exception.code, "SOCGEN-E410")
+            self.assertIn(location, str(caught.exception))
+
+    def test_indices_are_validated_without_mutating_inputs(self):
+        entries = {"b": {"index": "0x1"}, "c": {"index": 0}}
+        self.assertEqual(list(resource_allocator.mapping(entries, label="targets")), ["c", "b"])
+        self.assertEqual(entries["b"]["index"], "0x1")
+        for index in (False, "a", None, 0, 2):
+            with self.subTest(index=index), self.assertRaises(diagnostics.Error):
+                resource_allocator.mapping(
+                    {"one": {"index": 0}, "other": {"index": index}}, label="targets"
+                )
+
     def test_contract(self):
         implicit = [{"name": "zeta"}, {"name": "alpha"}]
         ordered = resource_allocator.array(implicit, label="masters")

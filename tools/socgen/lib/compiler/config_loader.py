@@ -1,63 +1,75 @@
-import os
+"""Resolve configuration inheritance and retain the ordered source files."""
 
-import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import (
-    absolute_path,
-    read_yaml_file,
-    realpath,
-    stringify,
-)
+from pathlib import Path
+from typing import NamedTuple
+
+from socgen.lib.diagnostics import Error
+from socgen.lib.support import read_yaml_file
 
 
-def load(path, *, root, stack=None):
-    if stack is None:
-        stack = []
+class ConfigDocument(NamedTuple):
+    config: dict
+    sources: list[str]
+
+
+def _read(path: Path) -> dict:
     try:
-        real_path = realpath(path)
-        if real_path in stack:
-            raise diagnostics.Error(
-                f"configuration inheritance cycle: {stringify(' -> '.join(map(stringify, stack + [real_path])))}",
-                code="SOCGEN-E102",
-                context=real_path,
-                hint="remove the cyclic base_config reference",
-            )
-        raw = read_yaml_file(real_path)
-        if not isinstance(raw, dict):
-            raise diagnostics.Error(
-                f"configuration {stringify(real_path)} must be a map", code="SOCGEN-E101"
-            )
-        base_ref = raw.get("base_config")
-        if not stringify(base_ref):
-            return [raw, [real_path]]
-        base_path = absolute_path(stringify(base_ref), os.path.dirname(real_path))
-        if not inside_root_ok(base_path, root):
-            raise diagnostics.Error(
-                f"base_config must stay inside repository: {stringify(base_ref)}",
-                code="SOCGEN-E102",
-                context=real_path,
-            )
-        if not os.path.isfile(base_path):
-            raise diagnostics.Error(
-                f"base_config not found: {stringify(base_path)}",
-                code="SOCGEN-E102",
-                context=real_path,
-            )
-        (base_config, base_sources) = load(base_path, root=root, stack=stack + [real_path])
-        return [deep_merge(base_config, raw), base_sources + [real_path]]
+        value = read_yaml_file(path)
     except ValueError as error:
-        raise diagnostics.Error(
+        raise Error(
             f"invalid YAML in {error}",
             code="SOCGEN-E101",
-            context=path,
+            context=str(path),
             hint="check YAML syntax and remove any aliases or custom tags",
-        )
-    except OSError:
-        raise diagnostics.Error(
-            f"configuration not found: {path}", code="SOCGEN-E101", context=path
-        )
+        ) from error
+    except OSError as error:
+        raise Error(
+            f"configuration not found: {path}", code="SOCGEN-E101", context=str(path)
+        ) from error
+    if not isinstance(value, dict):
+        raise Error(f"configuration {path} must be a map", code="SOCGEN-E101")
+    return value
 
 
-def deep_merge(base, override):
+def load(path: str | Path, *, root: str | Path) -> ConfigDocument:
+    """Follow base_config from child to parent, then apply overrides in reverse."""
+    root = Path(root).resolve()
+    current = Path(path).resolve()
+    documents: dict[Path, dict] = {}
+    while True:
+        if current in documents:
+            chain = " -> ".join(map(str, [*documents, current]))
+            raise Error(
+                f"configuration inheritance cycle: {chain}",
+                code="SOCGEN-E102",
+                context=str(current),
+                hint="remove the cyclic base_config reference",
+            )
+        document = _read(current)
+        documents[current] = document
+        ref = document.get("base_config")
+        if ref is None or ref == "":
+            break
+        if not isinstance(ref, str):
+            raise Error("base_config must be a file path", code="SOCGEN-E102", context=str(current))
+        base = (current.parent / ref).resolve()
+        if not base.is_relative_to(root):
+            raise Error(
+                f"base_config must stay inside repository: {ref}",
+                code="SOCGEN-E102",
+                context=str(current),
+            )
+        if not base.is_file():
+            raise Error(f"base_config not found: {base}", code="SOCGEN-E102", context=str(current))
+        current = base
+
+    config = {}
+    for document in reversed(documents.values()):
+        config = deep_merge(config, document)
+    return ConfigDocument(config, [str(source) for source in reversed(documents)])
+
+
+def deep_merge(base: dict, override: dict) -> dict:
     """Merge mappings recursively. Explicit scalar and list values replace the base."""
     result = base.copy()
     for key, value in override.items():
@@ -66,10 +78,3 @@ def deep_merge(base, override):
             value = deep_merge(inherited, value)
         result[key] = value
     return result
-
-
-def inside_root_ok(path, root):
-    expanded_root = absolute_path(root)
-    return path == expanded_root or path.startswith(
-        f"{stringify(expanded_root)}{stringify(os.sep)}"
-    )

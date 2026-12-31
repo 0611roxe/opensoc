@@ -15,6 +15,34 @@ class TestConfigPipeline(unittest.TestCase):
         with self.assertRaisesRegex(diagnostics.Error, "unsupported schema"):
             schema_validator.validate_top_level({"schema": True})
 
+    def test_inheritance_preserves_source_order_and_replaces_lists(self):
+        with temporary() as tmp:
+            root = Path(tmp)
+            (root / "sub").mkdir()
+            base = root / "base.yaml"
+            mid = root / "sub/mid.yaml"
+            child = root / "sub/child.yaml"
+            base.write_text("fabric: {width: 32, ids: [1, 2]}\nowner: demo\n")
+            mid.write_text("base_config: ../base.yaml\nfabric: {width: 64}\n")
+            child.write_text("base_config: mid.yaml\nfabric: {ids: [3]}\nowner: null\n")
+            document = config_loader.load(child, root=root)
+            self.assertEqual(document.sources, [str(base), str(mid), str(child)])
+            self.assertEqual(document.config["fabric"], {"width": 64, "ids": [3]})
+            self.assertIsNone(document.config["owner"])
+
+    def test_base_config_cannot_leave_the_root_via_symlink(self):
+        with temporary() as tmp:
+            outer = Path(tmp)
+            root = outer / "repo"
+            root.mkdir()
+            (outer / "base.yaml").write_text("name: external\n")
+            (root / "base.yaml").symlink_to(outer / "base.yaml")
+            child = root / "child.yaml"
+            child.write_text("base_config: base.yaml\n")
+            with self.assertRaisesRegex(diagnostics.Error, "must stay inside repository") as caught:
+                config_loader.load(child, root=root)
+            self.assertEqual(caught.exception.code, "SOCGEN-E102")
+
     def test_contract(self):
         with temporary("socgen_config_pipeline") as root:
             base = os.path.join(root, "base.yaml")

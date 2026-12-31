@@ -19,6 +19,7 @@ import socgen.lib.planning.performance_planner as performance_planner
 import socgen.lib.planning.topology_planner as topology_planner
 import socgen.lib.project.project_resolution as project_resolution_module
 import socgen.lib.project.project_resolver as project_resolver
+from socgen.lib.compiler.config_values import stringify_keys
 from socgen.lib.support import (
     absolute_path,
     content_hash,
@@ -204,20 +205,8 @@ class LoadStage:
     def call(request, *, root):
         if request.verify:
             reject_input("load stage cannot run for a verify-only request", "SOCGEN-E103")
-        if request.project:
-            adapter = ProjectSpecAdapter
-        else:
-            adapter = FabricConfigAdapter
-        adapted = adapter.call(request, root=root)
-        return LoadedInput(
-            request=request,
-            config_path=adapted["config_path"],
-            config=adapted["config"],
-            config_sources=adapted["config_sources"],
-            generator_profile=adapted["generator_profile"],
-            input_kind=adapted["input_kind"],
-            project_resolution=adapted.get("project_resolution"),
-        )
+        adapter = ProjectSpecAdapter if request.project else FabricConfigAdapter
+        return adapter.call(request, root=root)
 
     @staticmethod
     def relative_source(path, root):
@@ -233,32 +222,27 @@ class LoadStage:
 
 class FabricConfigAdapter:
     @staticmethod
-    def call(request, *, root):
+    def call(request: Request, *, root: str) -> LoadedInput:
         path = request.config
-        if not os.path.isfile(path):
-            reject_input(f"configuration not found: {path}", "SOCGEN-E101")
-        (config, sources) = config_loader.load(path, root=root)
-        if dig(config, "project_resolution", "project_schema") == 2:
-            profile = "project"
-        else:
-            profile = "fabric_component"
-        return {
-            "config_path": path,
-            "config": config,
-            "config_sources": unique(
-                [LoadStage.relative_source(source, root) for source in sources]
-            ),
-            "generator_profile": profile,
-            "input_kind": "fabric_config",
-            "project_resolution": None,
-        }
+        if not path:
+            reject_input("configuration path is required", "SOCGEN-E101")
+        document = config_loader.load(path, root=root)
+        project = dig(document.config, "project_resolution", "project_schema") == 2
+        return LoadedInput(
+            request=request,
+            config_path=path,
+            config=document.config,
+            config_sources=[LoadStage.relative_source(source, root) for source in document.sources],
+            generator_profile="project" if project else "fabric_component",
+            input_kind="fabric_config",
+        )
 
 
 class ProjectSpecAdapter:
     @staticmethod
-    def call(request, *, root):
+    def call(request: Request, *, root: str) -> LoadedInput:
         path = request.project
-        if not os.path.isfile(path):
+        if not path or not os.path.isfile(path):
             reject_input(f"project does not exist: {path}", "SOCGEN-E101")
         if request.allocation_lock and (not os.path.isfile(request.allocation_lock)):
             reject_input(
@@ -269,17 +253,18 @@ class ProjectSpecAdapter:
             project_path=path, root=root, previous_lock_path=request.allocation_lock
         )
         resolution = ProjectSpecAdapter.canonical_project_resolution(resolution, path, root)
-        sources = copy.copy(resolution["sources"])
+        sources = set(resolution["sources"])
         if request.allocation_lock:
-            sources.append(LoadStage.relative_source(request.allocation_lock, root))
-        return {
-            "config_path": path,
-            "config": resolution["model"],
-            "config_sources": sorted(unique(sources)),
-            "generator_profile": "project",
-            "input_kind": "project_spec",
-            "project_resolution": resolution,
-        }
+            sources.add(LoadStage.relative_source(request.allocation_lock, root))
+        return LoadedInput(
+            request=request,
+            config_path=path,
+            config=resolution["model"],
+            config_sources=sorted(sources),
+            generator_profile="project",
+            input_kind="project_spec",
+            project_resolution=resolution,
+        )
 
     @staticmethod
     def canonical_project_resolution(resolution, path, root):
@@ -331,7 +316,7 @@ class ResolveStage:
     @staticmethod
     def call(normalized, *, input_):
         try:
-            resolved = ResolveStage.string_key_copy(normalized)
+            resolved = stringify_keys(normalized)
             semantic_validator.validate(resolved)
             resolved["performance_contract"] = performance_planner.plan(resolved)
             resolved.get("features")["runtime_config"] = management_planner.plan(resolved)
@@ -348,16 +333,6 @@ class ResolveStage:
             return ResolveStage.reject_input(
                 f"management planning failed: {exception}", "SOCGEN-E440"
             )
-
-    @staticmethod
-    def string_key_copy(value):
-        if isinstance(value, dict):
-            return {
-                stringify(key): ResolveStage.string_key_copy(child) for (key, child) in items(value)
-            }
-        if isinstance(value, list):
-            return [ResolveStage.string_key_copy(child) for child in value]
-        return value
 
     @staticmethod
     def reject_input(message, code):
