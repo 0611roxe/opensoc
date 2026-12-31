@@ -14,11 +14,37 @@ from socgen.lib.support import (
     split_text,
     stringify,
     unique,
+    yaml_text,
 )
 from socgen.tests.helpers import csv_rows, make_directory, run_command, temporary
 
 
 class TestBuiltinFabric(unittest.TestCase):
+    def test_direct_apb_runtime_on_wide_fabric(self):
+        with temporary() as tmp:
+            config = Path(tmp) / "narrow.yaml"
+            output = Path(tmp) / "products"
+            fabric = read_yaml_file("soc/configs/fabric.yaml")
+            fabric["base_config"] = os.path.relpath("soc/configs/project_base.yaml", tmp)
+            fabric["name"] = "narrow"
+            fabric["fabric"] = {"data_width": 64}
+            fabric["masters"][0]["data_width"] = 64
+            fabric["verification"].update(runtime_iterations=4, runtime_region="registers")
+            config.write_text(yaml_text(fabric))
+            log, status = run_command(
+                sys.executable,
+                "tools/socgen/socgen.py",
+                "--config",
+                str(config),
+                "--out",
+                str(output),
+            )
+            self.assertEqual(status, 0, log)
+            smoke = (output / "generated/narrow_typed_chain_smoke.sv").read_text()
+            self.assertIn(".DataValue(64'h6400000164000001)", smoke)
+            self.assertIn(".apb(target_registers_endpoint)", smoke)
+            self.assertIn("ocn_platform_apb4_reg_target", smoke)
+
     def test_contract(self):
         make_directory("build/socgen_test")
         with temporary("fabric-", absolute_path("build/socgen_test")) as out:

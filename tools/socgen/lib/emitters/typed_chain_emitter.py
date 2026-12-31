@@ -1,4 +1,3 @@
-import functools
 import re
 
 from socgen.lib.support import (
@@ -6,12 +5,10 @@ from socgen.lib.support import (
     flat_map_values,
     has_value,
     index_of,
-    intersection,
     lookup,
     match_pattern,
     parse_int,
     stringify,
-    union,
 )
 
 
@@ -1101,17 +1098,14 @@ $finish;
         else:
             runtime_target_clock = "clk"
         address = runtime_region["start"]
-        runtime_data = intersection(8392862961353359361, (1 << fabric["data_width"]) - 1)
+        runtime_data = 0x7479706564000001 & ((1 << fabric["data_width"]) - 1)
         endpoint_width = integer(targets[target_id]["data_width"], "runtime target data width")
         if runtime_target_protocol != "axi4" and endpoint_width < fabric["data_width"]:
-            lane = intersection(runtime_data, (1 << endpoint_width) - 1)
-
-            def render_runtime_data(value, lane_index):
-                return union(value, lane.append(lane_index * endpoint_width))
-
-            runtime_data = functools.reduce(
-                render_runtime_data, range(fabric["data_width"] // endpoint_width), 0
-            )
+            # A narrow register returns the same pattern in each fabric lane.
+            lane = runtime_data & ((1 << endpoint_width) - 1)
+            runtime_data = 0
+            for offset in range(0, fabric["data_width"], endpoint_width):
+                runtime_data |= lane << offset
         if has_value(management.get("enabled", False)):
 
             def render_unauthorized_ahb(plan):
@@ -1304,13 +1298,21 @@ logic [31:0] runtime_p99_latency, runtime_max_latency, runtime_max_outstanding;
 """
             )
         elif runtime_target_protocol in ["apb3", "apb4"]:
-            island = island_by_target[target_id]
+            island = island_by_target.get(target_id)
             if runtime_target_protocol == "apb3":
                 responder = "ocn_platform_apb3_reg_target"
             else:
                 responder = "ocn_platform_apb4_reg_target"
-            runtime_target_instance = chomp(
-                f"""for (genvar runtime_apb_index = 0;
+            if island is None:
+                runtime_target_instance = chomp(
+                    f"""{responder} #(.ReadyDelay(1)) i_runtime_target (
+  .clk_i({runtime_target_clock}), .rst_ni({fabric_reset}),
+  .apb(target_{target_id}_endpoint));
+"""
+                )
+            else:
+                runtime_target_instance = chomp(
+                    f"""for (genvar runtime_apb_index = 0;
      runtime_apb_index < {len(island["peripherals"])};
      runtime_apb_index++) begin : gen_runtime_apb_target
   {stringify(responder)} #(.ReadyDelay(1)) i_runtime_target (
@@ -1318,7 +1320,7 @@ logic [31:0] runtime_p99_latency, runtime_max_latency, runtime_max_outstanding;
     .apb(target_{stringify(target_id)}_endpoint[runtime_apb_index]));
 end
 """
-            )
+                )
         elif runtime_target_protocol == "ahb_lite":
             runtime_target_instance = chomp(
                 f"""ocn_platform_ahb_lite_reg_target i_runtime_target (
