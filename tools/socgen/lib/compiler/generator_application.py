@@ -31,10 +31,8 @@ from socgen.lib.compiler.config_values import (
     relative_path,
     stringify_keys,
 )
-from socgen.lib.compiler.manifest_loader import (
-    load_ip_manifests,
-    resolve_integration_profiles,
-)
+from socgen.lib.compiler.integration_profiles import resolve_integration_profiles
+from socgen.lib.compiler.manifest_loader import load_ip_manifests
 from socgen.lib.support import (
     absolute_path,
     as_dict,
