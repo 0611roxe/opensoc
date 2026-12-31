@@ -20,6 +20,38 @@ from socgen.tests.helpers import csv_rows, make_directory, run_command, temporar
 
 
 class TestBuiltinFabric(unittest.TestCase):
+    def test_axi_id_widening_and_remapping_on_both_sides(self):
+        with temporary() as tmp:
+            doc = read_yaml_file("soc/configs/project_base.yaml")
+            config = Path(tmp) / "ids.yaml"
+            output = Path(tmp) / "generated_ids"
+            doc["name"] = "ids"
+            for master, target in [(3, 5), (6, 5), (5, 6), (5, 3)]:
+                with self.subTest(master=master, target=target):
+                    doc["masters"][0]["id_width"] = master
+                    doc["targets"]["boot_memory"]["id_width"] = target
+                    config.write_text(yaml_text(doc))
+                    log, status = run_command(
+                        sys.executable,
+                        "tools/socgen/socgen.py",
+                        "--config",
+                        str(config),
+                        "--out",
+                        str(output),
+                    )
+                    self.assertEqual(status, 0, log)
+                    incoming, outgoing = (master, 5) if master != 5 else (5, target)
+                    endpoint = "master_core" if master != 5 else "target_boot_memory"
+                    chain = (output / f"generated/ids_{endpoint}_chain.sv").read_text()
+                    self.assertIn(f".InIdWidth({incoming}), .OutIdWidth({outgoing})", chain)
+                    if incoming > outgoing:
+                        self.assertIn("ocn_axi_id_remap", chain)
+                        self.assertIn(f".MaxUniqueIds({min(32, 1 << outgoing)})", chain)
+                    else:
+                        self.assertIn("ocn_axi_id_width_adapter", chain)
+                    smoke = (output / "generated/ids_typed_chain_smoke.sv").read_text()
+                    self.assertIn(f".DataWidth(32), .IdWidth({master})", smoke)
+
     def test_runtime_clock_follows_master_ingress(self):
         with temporary() as tmp:
             base = "soc/configs/project_base.yaml"
