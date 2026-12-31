@@ -17,9 +17,9 @@ class GenerationMetadata(unittest.TestCase):
             (directory / "stale.csv").write_text("old")
             files = OutputFiles(directory)
             files.generated({"new.sv": "module new_device; endmodule\n"})
-            files.write("design.f", "generated/new.sv\n")
+            files.add("design.f", "generated/new.sv\n")
             self.assertEqual(
-                files.hashes(),
+                files.publish(),
                 {
                     "generated/new.sv": content_hash("module new_device; endmodule\n"),
                     "design.f": content_hash("generated/new.sv\n"),
@@ -29,7 +29,7 @@ class GenerationMetadata(unittest.TestCase):
     def test_conflicting_outputs_do_not_overwrite(self):
         with temporary() as tmp:
             files = OutputFiles(Path(tmp))
-            files.write("generated/config.h", "original")
+            files.add("generated/config.h", "original")
             for name in (
                 "generated/./config.h",
                 "generated/config.h",
@@ -40,7 +40,9 @@ class GenerationMetadata(unittest.TestCase):
                 str(Path(tmp) / "other"),
             ):
                 with self.subTest(name=name), self.assertRaises(Error):
-                    files.write(name, "conflict")
+                    files.add(name, "conflict")
+            self.assertFalse((Path(tmp) / "generated").exists())
+            files.publish()
             self.assertEqual((Path(tmp) / "generated/config.h").read_text(), "original")
 
     def test_master_id_prefix_rounds_up(self):

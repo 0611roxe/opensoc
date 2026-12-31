@@ -100,31 +100,34 @@ def build_lock(inputs: ResolvedInputs, components: list[str], config_digest: str
 
 
 class OutputFiles:
-    """Track written products, excluding archived inputs, the lock itself and stale files."""
+    """Collect products in memory so a failed emitter leaves the output directory untouched."""
 
     def __init__(self, directory: Path):
         self.directory = directory
-        self._paths: dict[str, Path] = {}
+        self._products: dict[str, tuple[str | bytes, int | None]] = {}
 
-    def write(self, name: str, contents, *, mode: int | None = None):
+    def add(self, name: str, contents, *, mode: int | None = None):
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or not relative.parts:
             fail_config(f"expected a relative output path: {name}")
         name = relative.as_posix()
         if name in {"project.yaml", "allocation_lock.yaml", "lock.yaml"}:
             fail_config(f"reserved output path: {name}")
-        path = self.directory / relative
-        if name in self._paths:
+        if name in self._products:
             fail_config(f"duplicate generated output: {name}")
-        compiler.PublishStage.write(str(path), contents, mode=mode)
-        self._paths[name] = path
+        self._products[name] = (contents, mode)
 
     def generated(self, entries):
         for name, contents in entries.items():
-            self.write(f"generated/{name}", contents)
+            self.add(f"generated/{name}", contents)
 
-    def hashes(self) -> dict[str, str]:
-        return {name: file_hash(path) for name, path in self._paths.items()}
+    def publish(self) -> dict[str, str]:
+        hashes = {}
+        for name, (contents, mode) in self._products.items():
+            path = self.directory / name
+            compiler.PublishStage.write(str(path), contents, mode=mode)
+            hashes[name] = file_hash(path)
+        return hashes
 
 
 def replay_script(spec: compiler.ValidatedInput) -> str:

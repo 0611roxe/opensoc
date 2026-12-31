@@ -45,6 +45,43 @@ class TestBuiltinFabric(unittest.TestCase):
             self.assertIn(".apb(target_registers_endpoint)", smoke)
             self.assertIn("ocn_platform_apb4_reg_target", smoke)
 
+    def test_retry_after_invalid_runtime_region(self):
+        with temporary() as tmp:
+            config = Path(tmp) / "retry.yaml"
+            output = Path(tmp) / "products"
+            base = os.path.relpath("soc/configs/fabric.yaml", tmp)
+            doc = {
+                "name": "retry",
+                "base_config": base,
+                "verification": {"runtime_region": "absent"},
+            }
+            args = (
+                sys.executable,
+                "tools/socgen/socgen.py",
+                "--config",
+                str(config),
+                "--out",
+                str(output),
+            )
+            config.write_text(yaml_text(doc))
+            log, status = run_command(*args)
+            self.assertNotEqual(status, 0)
+            self.assertIn("SOCGEN-E100", log)
+            self.assertIn("typed runtime region absent is absent", log)
+            self.assertFalse(output.exists())
+            doc["verification"]["runtime_region"] = "boot_memory"
+            config.write_text(yaml_text(doc))
+            log, status = run_command(*args)
+            self.assertEqual(status, 0, log)
+            previous = {p: p.read_bytes() for p in output.rglob("*") if p.is_file()}
+            doc["verification"]["runtime_region"] = "absent"
+            config.write_text(yaml_text(doc))
+            log, status = run_command(*args)
+            self.assertNotEqual(status, 0)
+            self.assertEqual(
+                previous, {p: p.read_bytes() for p in output.rglob("*") if p.is_file()}
+            )
+
     def test_contract(self):
         make_directory("build/socgen_test")
         with temporary("fabric-", absolute_path("build/socgen_test")) as out:

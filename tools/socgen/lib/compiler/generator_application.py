@@ -107,17 +107,21 @@ def _emit_filelists(outputs: OutputFiles, structural_ir, filelists):
     document["filelists"] = filelists
     ir = resolved_ir.build(document)
     budget = fabric_budget.build(ir)
-    outputs.write("generated/fabric_budget.yaml", yaml_dump(budget))
-    outputs.write("generated/fabric_budget.md", fabric_budget.render_markdown(budget))
+    outputs.add("generated/fabric_budget.yaml", yaml_dump(budget))
+    outputs.add("generated/fabric_budget.md", fabric_budget.render_markdown(budget))
     try:
         result = compiler.EmitStage.call("filelist", ir, callback=filelist_emitter.emit)
         for name, contents in result.payload.items():
-            outputs.write(name, contents)
+            outputs.add(name, contents)
     except filelist_emitter.Error as exc:
         fail_config(f"filelist emission failed: {exc}", code="SOCGEN-E520")
-    outputs.write("resolved_ir.yaml", resolved_ir.dump(ir))
+    outputs.add("resolved_ir.yaml", resolved_ir.dump(ir))
+    return ir
+
+
+def _verify_published_ir(directory: Path, ir: dict):
     try:
-        reloaded = resolved_ir.load(str(outputs.directory / "resolved_ir.yaml"))
+        reloaded = resolved_ir.load(str(directory / "resolved_ir.yaml"))
     except resolved_ir.Error as exc:
         fail_config(f"resolved IR serialization failed: {exc}", code="SOCGEN-E420")
     if reloaded != ir:
@@ -127,7 +131,7 @@ def _emit_filelists(outputs: OutputFiles, structural_ir, filelists):
 def _emit_design(inputs: ResolvedInputs, outputs: OutputFiles, lock: dict):
     planning = _plan(inputs)
     if planning.fabric_plan is not None:
-        outputs.write("generated/fabric_plan.yaml", yaml_dump(planning.fabric_plan))
+        outputs.add("generated/fabric_plan.yaml", yaml_dump(planning.fabric_plan))
     try:
         ir = compiler.IrBuildStage.call(planning=planning)
     except soc_ir.Error as exc:
@@ -145,16 +149,16 @@ def _emit_design(inputs: ResolvedInputs, outputs: OutputFiles, lock: dict):
         outputs.generated(artifacts[group])
     platform = artifacts["platform"]
     for name, contents in platform.items():
-        outputs.write(name, contents if isinstance(contents, str) else yaml_dump(contents))
+        outputs.add(name, contents if isinstance(contents, str) else yaml_dump(contents))
     if platform:
-        outputs.write(
+        outputs.add(
             "platform.f", "\n".join(name for name in platform if name.endswith(".sv")) + "\n"
         )
 
     names = structural["names"]
     wrappers = _wrappers(names)
     closure = _source_closure(inputs, outputs.directory, names, wrappers)
-    _emit_filelists(outputs, bound_ir, closure["filelists"])
+    final_ir = _emit_filelists(outputs, bound_ir, closure["filelists"])
     manifest = generation_manifest.render(
         inputs,
         lock=lock,
@@ -164,12 +168,22 @@ def _emit_design(inputs: ResolvedInputs, outputs: OutputFiles, lock: dict):
         metadata=closure["metadata"],
         fabric_plan=planning.fabric_plan,
     )
-    outputs.write("manifest.tsv", manifest)
+    outputs.add("manifest.tsv", manifest)
+    return final_ir
 
 
 def _generate(inputs: ResolvedInputs, components: list[str]):
     spec = inputs.model.input_
     directory = Path(spec.request.out or Path(ROOT, "build", "socgen", spec.config_name)).absolute()
+    normalized = yaml_dump(inputs.config)
+    lock = build_lock(inputs, components, content_hash(normalized))
+    outputs = OutputFiles(directory)
+    final_ir = _emit_design(inputs, outputs, lock)
+    sources = "".join(f"{digest}  {path}\n" for path, digest in inputs.source_digests.items())
+    outputs.add("source_manifest.sha256", sources)
+    outputs.add("normalized.yaml", normalized)
+    outputs.add("replay.sh", replay_script(spec), mode=0o755)
+
     compiler.PublishStage.prepare(str(directory))
     if spec.input_kind == "project_spec":
         compiler.PublishStage.write(
@@ -180,15 +194,8 @@ def _generate(inputs: ResolvedInputs, components: list[str]):
             str(directory / "allocation_lock.yaml"), Path(spec.request.allocation_lock).read_bytes()
         )
 
-    normalized = yaml_dump(inputs.config)
-    lock = build_lock(inputs, components, content_hash(normalized))
-    outputs = OutputFiles(directory)
-    _emit_design(inputs, outputs, lock)
-    sources = "".join(f"{digest}  {path}\n" for path, digest in inputs.source_digests.items())
-    outputs.write("source_manifest.sha256", sources)
-    outputs.write("normalized.yaml", normalized)
-    outputs.write("replay.sh", replay_script(spec), mode=0o755)
-    lock["outputs"] = outputs.hashes()
+    lock["outputs"] = outputs.publish()
+    _verify_published_ir(directory, final_ir)
     compiler.PublishStage.write(str(directory / "lock.yaml"), yaml_dump(lock))
     print(
         f"SOCGEN_GENERATE_PASS config={spec.config_name} out={directory} hash={lock['config_sha256']}"
