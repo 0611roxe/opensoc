@@ -148,7 +148,9 @@ YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列�
 
 | 要查看或修改的功能 | 代码入口 |
 | --- | --- |
-| 解析工程、分配地址和 IRQ、审查锁差异 | [工程解析](lib/project/project_resolver.py)、[分配锁](lib/project/allocation_lock.py) |
+| 解析工程、检查平台和实例约束 | [工程解析](lib/project/project_resolver.py)、[输入模型](lib/project/project_model.py)、[合同校验](lib/project/project_contracts.py) |
+| 分配地址和 IRQ、审查锁差异 | [工程请求与稳定编号](lib/project/project_allocation.py)、[地址](lib/project/address_allocator.py)、[中断](lib/project/interrupt_allocator.py)、[分配锁](lib/project/allocation_lock.py) |
+| 连接主端口、目标、APB 岛和实例 | [互连布局与中断路由](lib/project/project_layout.py)、[实现选择与时钟复位绑定](lib/project/project_providers.py) |
 | 读取配置、处理继承、校验输入 | [编译阶段](lib/compiler/compiler.py)、[配置加载](lib/compiler/config_loader.py)、[参数与总线位宽](lib/compiler/config_values.py) |
 | 查找 IP 源码与适配器 | [类型目录](lib/catalog/)、[清单入口](lib/compiler/manifest_loader.py)、[文件清单](lib/compiler/manifest_sources.py)、[主设备](lib/compiler/master_manifest.py)、[目标设备](lib/compiler/target_manifest.py) |
 | 检查集成配置、解析源码根目录 | [集成声明](lib/compiler/profile_manifest.py)、[集成配置解析](lib/compiler/integration_profiles.py) |
