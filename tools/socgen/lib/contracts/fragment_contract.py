@@ -6,7 +6,6 @@ from socgen.lib.support import (
     content_hash,
     difference,
     dig,
-    enumerate_values,
     filtered,
     group_by,
     has_value,
@@ -66,7 +65,7 @@ def validate_identity(identity, *, allow_unbound):
 
 def validate_text_array(value, field):
     validate_array(value, field)
-    for entry, index in enumerate_values(value):
+    for index, entry in enumerate(value):
         if not (isinstance(entry, str) and bool(entry)):
             raise ValueError(f"fragment {field}[{index}] must be a non-empty string")
     return value
@@ -87,7 +86,7 @@ def validate_sources(value, field):
 
 def validate_hash_array(value, field):
     validate_array(value, field)
-    for entry, index in enumerate_values(value):
+    for index, entry in enumerate(value):
         if not isinstance(entry, dict):
             raise ValueError(f"fragment {field}[{index}] must be a hash")
         if not all(isinstance(k, str) for k in entry):
@@ -113,7 +112,7 @@ def validate_bus_endpoints(value):
         "reset_domain",
         "required",
     ]
-    for endpoint, index in enumerate_values(value):
+    for index, endpoint in enumerate(value):
         validate_known_keys(endpoint, allowed, f"bus_endpoints[{index}]")
         validate_identifier(endpoint.get("name"), f"bus_endpoints[{index}].name")
         if endpoint.get("direction") not in BUS_DIRECTIONS:
@@ -157,7 +156,7 @@ def validate_external_ports(value):
         "required",
         "default_policy",
     ]
-    for port, index in enumerate_values(value):
+    for index, port in enumerate(value):
         validate_known_keys(port, allowed, f"external_ports[{index}]")
         validate_identifier(port.get("name"), f"external_ports[{index}].name", rtl=True)
         if port.get("direction") not in PORT_DIRECTIONS:
@@ -198,7 +197,7 @@ def validate_interrupt_endpoints(value, field):
         "signal_kind",
         "required",
     ]
-    for endpoint, index in enumerate_values(value):
+    for index, endpoint in enumerate(value):
         validate_known_keys(endpoint, allowed, f"{field}[{index}]")
         validate_identifier(endpoint.get("name"), f"{field}[{index}].name")
         validate_identifier(endpoint.get("role"), f"{field}[{index}].role", rtl=True)
@@ -239,7 +238,7 @@ def validate_initiator_endpoints(value):
         "user_width",
         "required",
     ]
-    for endpoint, index in enumerate_values(value):
+    for index, endpoint in enumerate(value):
         validate_known_keys(endpoint, allowed, f"initiator_endpoints[{index}]")
         validate_identifier(endpoint.get("name"), f"initiator_endpoints[{index}].name")
         if endpoint.get("protocol") not in PROTOCOLS:
@@ -281,7 +280,7 @@ def validate_sideband_endpoints(value):
         "signal_kind",
         "required",
     ]
-    for endpoint, index in enumerate_values(value):
+    for index, endpoint in enumerate(value):
         validate_known_keys(endpoint, allowed, f"sideband_endpoints[{index}]")
         validate_identifier(endpoint.get("name"), f"sideband_endpoints[{index}].name")
         validate_identifier(endpoint.get("kind"), f"sideband_endpoints[{index}].kind", rtl=True)
@@ -303,7 +302,7 @@ def validate_sideband_endpoints(value):
 def validate_connections(value, field):
     validate_hash_array(value, field)
     allowed = ["name", "kind", "from", "to", "required", "default_policy"]
-    for connection, index in enumerate_values(value):
+    for index, connection in enumerate(value):
         validate_known_keys(connection, allowed, f"{field}[{index}]")
         if "name" in connection:
             validate_identifier(connection.get("name"), f"{field}[{index}].name")

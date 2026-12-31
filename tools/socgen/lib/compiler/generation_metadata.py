@@ -1,13 +1,14 @@
 """Record reproducible generator inputs and the files published by one compilation."""
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 from socgen.lib.compiler import compiler
 from socgen.lib.compiler.config_values import fail_config, stringify_keys
 from socgen.lib.compiler.input_resolution import ResolvedInputs
-from socgen.lib.support import capture2e, content_hash, file_hash, yaml_text
+from socgen.lib.support import content_hash, file_hash, yaml_text
 
 ROOT = str(Path(__file__).resolve().parents[4])
 COMPONENT_PATTERNS = (
@@ -56,10 +57,16 @@ def yaml_dump(value) -> str:
 
 def _command_version(*command, fallback):
     try:
-        text, status = capture2e(*command)
+        result = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
     except OSError:
         return fallback
-    return text.splitlines()[0].strip() if status == 0 and text.strip() else fallback
+    return (
+        result.stdout.splitlines()[0].strip()
+        if result.returncode == 0 and result.stdout.strip()
+        else fallback
+    )
 
 
 def build_lock(inputs: ResolvedInputs, components: list[str], config_digest: str) -> dict:

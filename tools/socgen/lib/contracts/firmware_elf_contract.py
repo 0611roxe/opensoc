@@ -1,7 +1,7 @@
 import re
+import subprocess
 
 from socgen.lib.support import (
-    capture3,
     has_value,
     inspect_value,
     lookup,
@@ -121,10 +121,10 @@ def verify_text(*, header, program_headers, image_base, image_limit, expected_xl
 
 def run(command, *arguments):
     try:
-        (output, error, status) = capture3(command, *arguments)
-        if status != 0:
-            fail_contract(f"readelf failed: {stringify(error.strip())}")
-        return output
+        result = subprocess.run([command, *arguments], capture_output=True, text=True)
+        if result.returncode:
+            fail_contract(f"readelf failed: {result.stderr.strip()}")
+        return result.stdout
     except OSError as error:
         return fail_contract(f"readelf cannot be executed: {error}")
 

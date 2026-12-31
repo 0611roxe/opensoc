@@ -3,7 +3,6 @@ import re
 import socgen.lib.emitters.contract_emitter as contract_emitter
 from socgen.lib.support import (
     csv_text,
-    enumerate_values,
     flat_map_values,
     has_value,
     items,
@@ -256,7 +255,7 @@ def control_binding_map(ir, irq_bindings, clock_bindings):
             "sync_chain_or_owner",
         ]
     )
-    for entry, index in enumerate_values(ir["interrupts"]):
+    for index, entry in enumerate(ir["interrupts"]):
         binding = lookup(irq_bindings, entry["source"])
         csv.append(
             [
@@ -272,7 +271,7 @@ def control_binding_map(ir, irq_bindings, clock_bindings):
                 else ">".join(map(stringify, entry.get("sync_chain", []))),
             ]
         )
-    for (name, domain), index in enumerate_values(ir["clock_domains"]):
+    for index, (name, domain) in enumerate(ir["clock_domains"].items()):
         binding = lookup(clock_bindings, stringify(name))
         csv.append(
             [

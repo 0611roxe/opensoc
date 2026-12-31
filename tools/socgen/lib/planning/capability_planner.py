@@ -3,8 +3,6 @@ import re
 from pathlib import Path
 
 from socgen.lib.support import (
-    as_list,
-    enumerate_values,
     has_value,
     inspect_value,
     items,
@@ -51,7 +49,7 @@ def load(path):
         if not (isinstance(rules, list) and bool(rules)):
             reject_input("catalog rules must be a non-empty array")
         names = []
-        for rule, index in enumerate_values(rules):
+        for index, rule in enumerate(rules):
             if not isinstance(rule, dict):
                 reject_input(f"rule[{index}] must be a map")
             name = stringify(rule.get("name"))
@@ -345,7 +343,12 @@ def validate_cost(label, cost, *, positive=False):
 def validate_match(name, match):
     if not isinstance(match, dict):
         reject_input(f"rule {name}.match must be a map")
-    for protocol in as_list(match.get("protocols")):
+    protocols = match.get("protocols")
+    if protocols is None:
+        protocols = []
+    elif not isinstance(protocols, list):
+        protocols = [protocols]
+    for protocol in protocols:
         if protocol not in PROTOCOLS:
             reject_input(f"rule {name} has unsupported match protocol {protocol}")
     for field in ["width_relation", "id_relation"]:

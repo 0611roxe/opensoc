@@ -7,9 +7,7 @@ import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
     as_dict,
     content_hash,
-    deduplicate,
     dig,
-    enumerate_values,
     file_hash,
     glob_paths,
     has_value,
@@ -20,6 +18,7 @@ from socgen.lib.support import (
     stringify,
     subset,
     translate,
+    unique,
     yaml_text,
 )
 
@@ -73,7 +72,7 @@ def allocation_lock(
     master_indices = {entry["name"]: entry["index"] for entry in config["masters"]}
     region_indices = {entry["name"]: entry["index"] for entry in config["regions"]}
     island_indices = {
-        name: as_dict(enumerate_values(island["peripherals"]))
+        name: {peripheral: index for index, peripheral in enumerate(island["peripherals"])}
         for (name, island) in items(config["islands"])
     }
     catalog_sources = sorted(glob_paths(os.path.join(root, "soc", "catalog", "**", "*.yaml")))
@@ -264,7 +263,7 @@ def diff(old_lock, new_lock):
     for field, category in items(categories):
         if lookup(old_lock, field) != lookup(new_lock, field):
             changes.append(category)
-    deduplicate(changes)
+    changes = unique(changes)
     return {
         "status": "unchanged" if not changes else "changed",
         "changed": bool(changes),

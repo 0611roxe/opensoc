@@ -13,7 +13,6 @@ from socgen.lib.compiler.config_values import (
     relative_path,
 )
 from socgen.lib.support import (
-    enumerate_values,
     has_value,
     items,
     lookup,
@@ -76,9 +75,7 @@ def resolve_regions(address_width, config, master_names, target_names, *, root):
             }
         return entry
 
-    region_data = [
-        build_region_data(region, index) for (region, index) in enumerate_values(regions)
-    ]
+    region_data = [build_region_data(region, index) for index, region in enumerate(regions)]
     for left, right in sliding_windows(
         sorted_entries(region_data, key=lambda entry: entry.get("start")), 2
     ):
@@ -167,7 +164,7 @@ def resolve_islands_and_interrupts(
 
         windows = [
             build_window(window, window_index)
-            for (window, window_index) in enumerate_values(
+            for window_index, window in enumerate(
                 array_value(island.get("windows", []), f"island {name}.windows")
             )
         ]
@@ -256,7 +253,7 @@ def resolve_islands_and_interrupts(
 
         aliases = [
             build_alias(alias_entry, alias_index)
-            for (alias_entry, alias_index) in enumerate_values(
+            for alias_index, alias_entry in enumerate(
                 array_value(peripheral.get("aliases", []), f"peripheral {name}.aliases")
             )
         ]
@@ -271,7 +268,7 @@ def resolve_islands_and_interrupts(
 
     peripheral_data = [
         build_peripheral_data(peripheral, index)
-        for (peripheral, index) in enumerate_values(
+        for index, peripheral in enumerate(
             array_value(config.get("peripherals", []), "peripherals")
         )
     ]
@@ -299,7 +296,7 @@ def resolve_islands_and_interrupts(
         if entry is not None and entry is not False
     ]
     explicit_interrupts = array_value(config.get("interrupts", []), "interrupts")
-    for interrupt, index in enumerate_values(explicit_interrupts):
+    for index, interrupt in enumerate(explicit_interrupts):
         map_value(interrupt, f"interrupt[{index}]")
         name = name_value(interrupt.get("name"), f"interrupt[{index}].name")
         source = integer(interrupt.get("source"), f"interrupt {name}.source")

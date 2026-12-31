@@ -1,6 +1,5 @@
 from socgen.lib.support import (
     difference,
-    enumerate_values,
     has_value,
     items,
     lookup,
@@ -149,7 +148,7 @@ def validate_software(value):
 
 
 def validate_indices(entries, label):
-    for entry, index in enumerate_values(entries):
+    for index, entry in enumerate(entries):
         if "index" not in entry:
             continue
         if entry.get("index") != index:

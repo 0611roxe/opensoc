@@ -11,7 +11,6 @@ from socgen.lib.compiler.config_values import (
 from socgen.lib.support import (
     absolute_path,
     basename,
-    enumerate_values,
     has_value,
     lookup,
     match_pattern,
@@ -136,7 +135,7 @@ def repository_filelist_sources(repo_root, filelist, label):
         entry
         for entry in (
             build_raw_line(raw_line, line_index)
-            for (raw_line, line_index) in enumerate_values(Path(list_path).read_text().splitlines())
+            for line_index, raw_line in enumerate(Path(list_path).read_text().splitlines())
         )
         if entry is not None and entry is not False
     ]

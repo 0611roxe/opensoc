@@ -1,5 +1,6 @@
 import os
 import re
+from collections import deque
 from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
@@ -9,11 +10,9 @@ from socgen.lib.support import (
     has_value,
     items,
     lookup,
-    match_pattern,
     realpath,
     replace_text,
     scan,
-    shift,
     stringify,
     unique,
 )
@@ -51,17 +50,15 @@ def collect(*, root, sources, headers=None, include_dirs=None, generated_headers
             return resolved
 
         directories = [build_directory(path) for path in include_dirs]
-        pending = [
-            [inside(root, path), match_pattern(path, re.compile("\\.(?:s|inc)\\Z", re.I)), False]
-            for path in sources
-        ] + [
-            [inside(root, path), match_pattern(path, re.compile("\\.(?:s|inc)\\Z", re.I)), True]
-            for path in headers
-        ]
+        pending = deque(
+            (inside(root, path), path.lower().endswith((".s", ".inc")), is_header)
+            for paths, is_header in ((sources, False), (headers, True))
+            for path in paths
+        )
         visited = {}
         dependencies = {}
-        while bool(pending):
-            (path, assembly, explicit) = shift(pending)
+        while pending:
+            path, assembly, explicit = pending.popleft()
             if explicit and lookup(dependencies, path):
                 continue
             if has_value(lookup(visited, (path, assembly))):
@@ -112,7 +109,7 @@ def collect(*, root, sources, headers=None, include_dirs=None, generated_headers
                     None,
                 )
                 if has_value(found):
-                    pending.insert(0, [inside(root, found), assembly, False])
+                    pending.appendleft((inside(root, found), assembly, False))
                 elif has_value(lookup(match, 1)):
                     fail_dependency(f"included file {name} not found from {path}")
             if not has_value(assembly):
@@ -146,7 +143,7 @@ def collect(*, root, sources, headers=None, include_dirs=None, generated_headers
                     fail_dependency(f"assembly input {name} not found from {path}")
                 dependency = inside(root, found)
                 if directive == "include":
-                    pending.insert(0, [dependency, True, False])
+                    pending.appendleft((dependency, True, False))
                 else:
                     dependencies[dependency] = True
         return sorted(

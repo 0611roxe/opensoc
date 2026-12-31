@@ -11,7 +11,6 @@ from socgen.lib.compiler.config_values import (
 )
 from socgen.lib.compiler.schema_validator import FABRIC_BACKENDS
 from socgen.lib.support import (
-    enumerate_values,
     has_value,
     index_of,
     items,
@@ -81,7 +80,7 @@ def plan_paths(
                 return fail_config(stringify(error))
 
         master_chains = dict(
-            build_master_chain(master, index) for (master, index) in enumerate_values(masters)
+            build_master_chain(master, index) for index, master in enumerate(masters)
         )
 
         def build_target_chain(name):
@@ -249,7 +248,7 @@ def plan_paths(
                 "cdc_required": cdc_required,
             }
 
-        path_data = [parse_explicit_path(path, index) for (path, index) in enumerate_values(paths)]
+        path_data = [parse_explicit_path(path, index) for index, path in enumerate(paths)]
         if sorted_entries(list(k) for k in seen_paths) != expected_paths:
             fail_config("paths do not cover every permitted master-to-region access")
     return bridge_data, path_data, path_planning

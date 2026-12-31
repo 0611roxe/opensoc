@@ -1,7 +1,6 @@
 import functools
 
 from socgen.lib.support import (
-    enumerate_values,
     has_value,
     index_of,
     lookup,
@@ -70,8 +69,7 @@ def plan(canonical):
         if unique(boot_names) != boot_names:
             reject_input("features.runtime_config.boot_regions contains duplicates")
         region_by_name = {
-            stringify(region["name"]): [region, index]
-            for (region, index) in enumerate_values(regions)
+            stringify(region["name"]): [region, index] for index, region in enumerate(regions)
         }
 
         def build_boot_region_mask(value, region_name):

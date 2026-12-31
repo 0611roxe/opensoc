@@ -1,7 +1,6 @@
 import socgen.lib.emitters.interrupt_router_emitter as interrupt_router_emitter
 from socgen.lib.support import (
     chomp,
-    enumerate_values,
     flat_map_values,
     has_value,
     lookup,
@@ -76,7 +75,7 @@ assign {stringify(sink.get("single"))} = {stringify(single)};
 """
             )
 
-        instances = [render_instance(link, index) for (link, index) in enumerate_values(links)]
+        instances = [render_instance(link, index) for index, link in enumerate(links)]
 
         def render_sink_default(sink):
             if sink.get("name") in driven_sinks:

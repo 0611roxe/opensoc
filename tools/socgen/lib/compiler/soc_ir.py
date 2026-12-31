@@ -1,10 +1,8 @@
 import socgen.lib.compiler.resolved_ir as resolved_ir
 import socgen.lib.contracts.fragment_contract as fragment_contract
 from socgen.lib.support import (
-    enumerate_values,
     has_value,
     index_of,
-    indexes,
     items,
     lookup,
     stringify,
@@ -90,8 +88,8 @@ def build(*, normalized, fabric_plan=None):
                 "performance": config["performance_contract"]["masters"][name],
                 "accessible_region_indices": [
                     region_index
-                    for region_index in indexes(regions)
-                    if name in lookup(regions, region_index)["access"]
+                    for region_index, region in enumerate(regions)
+                    if name in region["access"]
                 ],
             }
 
@@ -159,17 +157,13 @@ def build(*, normalized, fabric_plan=None):
             "pipeline": pipeline,
             "fabric": plan["fabric"] if has_value(plan) else config["fabric"],
             "performance": config["performance_contract"],
-            "masters": [
-                build_resolved(master, index) for (master, index) in enumerate_values(masters)
-            ],
+            "masters": [build_resolved(master, index) for index, master in enumerate(masters)],
             "targets": [
                 build_resolved_2((name, target), index)
-                for ((name, target), index) in enumerate_values(targets)
+                for index, (name, target) in enumerate(targets.items())
             ],
-            "regions": [
-                build_resolved_3(region, index) for (region, index) in enumerate_values(regions)
-            ],
-            "paths": [build_resolved_4(path, index) for (path, index) in enumerate_values(paths)],
+            "regions": [build_resolved_3(region, index) for index, region in enumerate(regions)],
+            "paths": [build_resolved_4(path, index) for index, path in enumerate(paths)],
             "islands": config["islands"],
             "peripherals": config["peripherals"],
             "interrupts": config["interrupts"],

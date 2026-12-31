@@ -3,7 +3,6 @@ import re
 
 from socgen.lib.support import (
     chomp,
-    enumerate_values,
     flat_map_values,
     has_value,
     index_of,
@@ -251,7 +250,7 @@ def emit_top(
                 "  logic [1:0] management_cfg_bresp, management_cfg_rresp;",
             ]
         )
-    for plan, index in enumerate_values(master_plans):
+    for index, plan in enumerate(master_plans):
         id_ = plan["id"]
         protocol = stringify(masters[id_]["protocol"])
         if protocol == "ahb_lite":
@@ -310,7 +309,7 @@ socgen_{config_name}_master_{stringify(id_)}_chain i_master_{stringify(id_)} (
 """
             )
         )
-    for plan, index in enumerate_values(target_plans):
+    for index, plan in enumerate(target_plans):
         id_ = plan["id"]
         protocol = stringify(targets[id_]["protocol"])
         if protocol == "axi4":
@@ -1528,7 +1527,7 @@ def island_maps(island, peripherals):
         return [primary, *aliases]
 
     local_rules = flat_map_values(
-        build_local_rule(peripheral, index) for (peripheral, index) in enumerate_values(peripherals)
+        build_local_rule(peripheral, index) for index, peripheral in enumerate(peripherals)
     )
     return chomp(
         f"""typedef axi_pkg::xbar_rule_32_t rule_t;

@@ -23,7 +23,6 @@ from socgen.lib.compiler.manifest_sources import (
 from socgen.lib.compiler.target_manifest import binding_capabilities
 from socgen.lib.support import (
     compact,
-    enumerate_values,
     group_by,
     has_value,
     items,
@@ -83,7 +82,7 @@ def _source_roots(repo_root, name, manifest):
 
     source_roots = [
         parse_source_root(entry, root_index)
-        for (entry, root_index) in enumerate_values(
+        for root_index, entry in enumerate(
             array_value(manifest.get("source_roots", []), f"IP manifest {name}.source_roots")
         )
     ]
@@ -142,7 +141,7 @@ def _source_groups(repo_root, name, manifest, root_names):
 
         files = [
             parse_file(source, source_index)
-            for (source, source_index) in enumerate_values(
+            for source_index, source in enumerate(
                 array_value(
                     group.get("files", []),
                     f"IP manifest {name}.source_groups[{group_index}].files",
@@ -174,7 +173,7 @@ def _source_groups(repo_root, name, manifest, root_names):
 
         explicit_dependencies = [
             parse_explicit_dependency(dependency, dependency_index)
-            for (dependency, dependency_index) in enumerate_values(
+            for dependency_index, dependency in enumerate(
                 array_value(
                     group.get("dependencies", []),
                     f"IP manifest {name}.source_groups[{group_index}].dependencies",
@@ -208,7 +207,7 @@ def _source_groups(repo_root, name, manifest, root_names):
 
     source_groups = [
         parse_source_group(group, group_index)
-        for (group, group_index) in enumerate_values(
+        for group_index, group in enumerate(
             array_value(manifest.get("source_groups", []), f"IP manifest {name}.source_groups")
         )
     ]
@@ -250,19 +249,19 @@ def _includes_and_defines(repo_root, name, manifest, root_names, source_roots):
 
     includes = [
         parse_include(entry, include_index)
-        for (entry, include_index) in enumerate_values(
+        for include_index, entry in enumerate(
             array_value(manifest.get("includes", []), f"IP manifest {name}.includes")
         )
     ]
     defines = [
         macro_value(macro, f"IP manifest {name}.defines[{macro_index}]")
-        for (macro, macro_index) in enumerate_values(
+        for macro_index, macro in enumerate(
             array_value(manifest.get("defines", []), f"IP manifest {name}.defines")
         )
     ]
     synthesis_defines = [
         macro_value(macro, f"IP manifest {name}.synthesis_defines[{macro_index}]")
-        for (macro, macro_index) in enumerate_values(
+        for macro_index, macro in enumerate(
             array_value(
                 manifest.get("synthesis_defines", []),
                 f"IP manifest {name}.synthesis_defines",
@@ -345,7 +344,7 @@ def _target_bindings(repo_root, name, manifest, source_groups, group_names):
 
     target_bindings = [
         parse_target_binding(binding, binding_index)
-        for (binding, binding_index) in enumerate_values(
+        for binding_index, binding in enumerate(
             array_value(manifest.get("target_bindings", []), f"IP manifest {name}.target_bindings")
         )
     ]
@@ -423,7 +422,7 @@ def _interrupt_bindings(name, manifest):
 
     irq_bindings = [
         parse_irq_binding(binding, binding_index)
-        for (binding, binding_index) in enumerate_values(
+        for binding_index, binding in enumerate(
             array_value(manifest.get("irq_bindings", []), f"IP manifest {name}.irq_bindings")
         )
     ]
@@ -457,7 +456,7 @@ def _clock_bindings(name, manifest):
 
     clock_reset_bindings = [
         parse_clock_reset_binding(binding, binding_index)
-        for (binding, binding_index) in enumerate_values(
+        for binding_index, binding in enumerate(
             array_value(
                 manifest.get("clock_reset_bindings", []),
                 f"IP manifest {name}.clock_reset_bindings",
@@ -501,7 +500,7 @@ def _clock_bindings(name, manifest):
 
     clock_constraints = [
         parse_clock_constraint(binding, binding_index)
-        for (binding, binding_index) in enumerate_values(
+        for binding_index, binding in enumerate(
             array_value(
                 manifest.get("clock_constraints", []),
                 f"IP manifest {name}.clock_constraints",
@@ -544,7 +543,7 @@ def _top_bindings(name, manifest):
 
     top_bindings = [
         parse_top_binding(top, top_index)
-        for (top, top_index) in enumerate_values(
+        for top_index, top in enumerate(
             array_value(manifest.get("top_bindings", []), f"IP manifest {name}.top_bindings")
         )
     ]

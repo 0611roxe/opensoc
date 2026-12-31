@@ -5,7 +5,6 @@ from socgen.lib.support import (
     as_dict,
     difference,
     dig,
-    enumerate_values,
     filtered,
     find_match,
     flat_map_values,
@@ -277,7 +276,7 @@ def validate_preset_provenance(value):
 
     sources = [
         parse_source(entry, index)
-        for (entry, index) in enumerate_values(
+        for index, entry in enumerate(
             array(value.get("sources"), "project.preset_provenance.sources")
         )
     ]
@@ -464,9 +463,7 @@ def validate_software(value, cpu, memories):
     startup = relative_source(value.get("startup"), "project.software.startup")
     sources = [
         relative_source(source, f"project.software.sources[{index}]")
-        for (source, index) in enumerate_values(
-            array(value.get("sources", []), "project.software.sources")
-        )
+        for index, source in enumerate(array(value.get("sources", []), "project.software.sources"))
     ]
     if profile == "custom" and (not sources):
         reject_input("project.software.sources must not be empty for custom profile")
@@ -477,7 +474,7 @@ def validate_software(value, cpu, memories):
         return unique(
             [
                 relative_source(path, f"project.software.{field}[{index}]")
-                for (path, index) in enumerate_values(
+                for index, path in enumerate(
                     array(value.get(field, []), f"project.software.{field}")
                 )
             ]
@@ -573,7 +570,7 @@ def validate_simulation(value, clock_domains):
     default_periods = as_dict(
         [
             [name, [10, 14, 22, 26, 34, 38, 46, 58][index] if index < 8 else 58 + (index - 7) * 6]
-            for (name, index) in enumerate_values(ordered_domains)
+            for index, name in enumerate(ordered_domains)
         ]
     )
     periods = simulation_domain_map(
@@ -633,9 +630,7 @@ def validate_pin_connections(value):
                 reject_input(f"{path} missing {key}")
         return {key: identifier(port, f"{path}.{key}") for (key, port) in items(connection)}
 
-    connections = [
-        parse_connection(connection, index) for (connection, index) in enumerate_values(value)
-    ]
+    connections = [parse_connection(connection, index) for index, connection in enumerate(value)]
     destinations = [connection["to"] for connection in connections]
     if unique(destinations) != destinations:
         reject_input("project.simulation.pin_connections has duplicate destinations")
@@ -788,7 +783,7 @@ def validate_pools(value, address_width):
 
         reserved = [
             parse_reserved(entry, index)
-            for (entry, index) in enumerate_values(
+            for index, entry in enumerate(
                 array(pool.get("reserved", []), f"address pool {name}.reserved")
             )
         ]
@@ -942,7 +937,7 @@ def validate_aliases(value, peripheral_name, default_access):
 
     aliases = [
         parse_alias(raw, index)
-        for (raw, index) in enumerate_values(
+        for index, raw in enumerate(
             array(value, f"peripheral {stringify(peripheral_name)}.aliases")
         )
     ]

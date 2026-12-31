@@ -2,7 +2,7 @@ import unittest
 
 import socgen.lib.diagnostics as diagnostics
 import socgen.lib.project.interrupt_allocator as interrupt_allocator
-from socgen.lib.support import dig, inspect_value, items, lookup, reverse, stringify
+from socgen.lib.support import dig, inspect_value, items, lookup, stringify
 
 
 class TestInterruptAllocator(unittest.TestCase):
@@ -37,7 +37,7 @@ class TestInterruptAllocator(unittest.TestCase):
             {"name": "dma", "type": "dma", "irq_index": 1, "irq": "auto"},
             {"name": "dma", "type": "dma", "irq_index": 0, "irq": "auto"},
         ]
-        result = allocate(reverse(entries))
+        result = allocate(entries[::-1])
         expected = {"dma": 1, "dma:1": 2, "gpio": 4, "timer": 5, "uart": 3}
         if sources(result) != expected:
             self.fail(f"IRQ allocation mismatch: {inspect_value(sources(result))}")

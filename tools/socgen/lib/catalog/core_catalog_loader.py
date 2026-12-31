@@ -7,7 +7,6 @@ from socgen.lib.support import (
     as_dict,
     basename,
     difference,
-    enumerate_values,
     freeze,
     glob_paths,
     inspect_value,
@@ -153,7 +152,7 @@ def validate_entry(entry, schema, path):
     profiles = entry.get("software_profiles")
     if not (isinstance(profiles, list) and bool(profiles)):
         reject_input("software_profiles must be a non-empty array", context=label)
-    for profile, index in enumerate_values(profiles):
+    for index, profile in enumerate(profiles):
         profile_label = f"{label}.software_profiles[{index}]"
         exact(profile, SOFTWARE_PROFILE_KEYS, profile_label, optional=["startup", "sources"])
         if "startup" in profile:
@@ -193,7 +192,7 @@ def validate_entry(entry, schema, path):
         positive_integer(interrupt.get("count_per_hart"), f"{field}.count_per_hart")
         return interrupt.get("name")
 
-    names = [parse_name(interrupt, index) for (interrupt, index) in enumerate_values(interrupts)]
+    names = [parse_name(interrupt, index) for index, interrupt in enumerate(interrupts)]
     if len(unique(names)) != len(names):
         reject_input("interrupt input names have duplicates", context=label)
     member(

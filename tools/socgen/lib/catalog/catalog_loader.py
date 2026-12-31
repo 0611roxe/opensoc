@@ -9,7 +9,6 @@ from socgen.lib.support import (
     basename,
     difference,
     dig,
-    enumerate_values,
     freeze,
     glob_paths,
     has_value,
@@ -23,7 +22,6 @@ from socgen.lib.support import (
     split_text,
     stringify,
     unique,
-    values_at,
 )
 
 SCHEMA_KEYS = [
@@ -566,9 +564,9 @@ def validate_default_connections(value, path):
                 f"unsupported sideband kind {stringify(record.get('kind'))}",
                 context=f"{stringify(record_path)}.kind",
             )
-        return values_at(record, "kind", "from", "to_type", "to")
+        return [record.get(field) for field in ("kind", "from", "to_type", "to")]
 
-    values_ = [parse_value(record, index) for (record, index) in enumerate_values(value)]
+    values_ = [parse_value(record, index) for index, record in enumerate(value)]
     if len(unique(values_)) != len(values_):
         return reject_input("default connections contain duplicates", context=path)
 
@@ -587,7 +585,7 @@ def validate_named_records(value, keys_, path, *, allow_empty=False, callback=No
         callback(record, record_path)
         return record.get("name")
 
-    names = [parse_name(record, index) for (record, index) in enumerate_values(value)]
+    names = [parse_name(record, index) for index, record in enumerate(value)]
     if len(unique(names)) != len(names):
         return reject_input("record names contain duplicates", context=path)
 

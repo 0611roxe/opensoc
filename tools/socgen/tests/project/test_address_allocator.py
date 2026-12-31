@@ -3,7 +3,7 @@ import unittest
 
 import socgen.lib.diagnostics as diagnostics
 import socgen.lib.project.address_allocator as address_allocator
-from socgen.lib.support import delete, dig, inspect_value, reverse, stringify
+from socgen.lib.support import delete, dig, inspect_value, stringify
 
 
 class TestAddressAllocator(unittest.TestCase):
@@ -76,7 +76,7 @@ class TestAddressAllocator(unittest.TestCase):
                 "address": "auto",
             },
         ]
-        result = allocate(reverse(mixed))
+        result = allocate(mixed[::-1])
         expected = {
             "fixed": 73728,
             "preferred_move": 65536,

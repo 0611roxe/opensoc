@@ -1,8 +1,5 @@
 from socgen.lib.support import (
-    as_dict,
-    enumerate_values,
     parse_int,
-    reverse,
     sorted_entries,
     stringify,
 )
@@ -40,32 +37,33 @@ def emit(ir):
             return "32'h%08x" % (parse_int(value),)
 
         hex = render_hex
-        composition_target_index = as_dict(enumerate_values(target_names))
-        legacy_target_index = as_dict(
-            enumerate_values(["dsram", "sdram", "ahb_window", "apb_sys", "apb_slow"])
-        )
-        composition_master_index = as_dict(enumerate_values(master_names))
+        composition_target_index = {name: index for index, name in enumerate(target_names)}
+        legacy_target_index = {
+            name: index
+            for index, name in enumerate(["dsram", "sdram", "ahb_window", "apb_sys", "apb_slow"])
+        }
+        composition_master_index = {name: index for index, name in enumerate(master_names)}
         composition_rules = ",\n      ".join(
             map(
                 stringify,
                 [
                     f"'{{idx: 32'd{stringify(legacy_target_index[region.get('target')])}, start_addr: {hex(region.get('start'))}, end_addr: {hex(region.get('end'))}}}"
-                    for region in reverse(region_data)
+                    for region in reversed(region_data)
                 ],
             )
         )
         composition_starts = ", ".join(
-            map(stringify, [hex(region.get("start")) for region in reverse(region_data)])
+            map(stringify, [hex(region.get("start")) for region in reversed(region_data)])
         )
         composition_ends = ", ".join(
-            map(stringify, [hex(region.get("end")) for region in reverse(region_data)])
+            map(stringify, [hex(region.get("end")) for region in reversed(region_data)])
         )
         composition_targets = ", ".join(
             map(
                 stringify,
                 [
                     f"3'd{stringify(legacy_target_index[region.get('target')])}"
-                    for region in reverse(region_data)
+                    for region in reversed(region_data)
                 ],
             )
         )

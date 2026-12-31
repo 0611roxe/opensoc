@@ -8,15 +8,12 @@ from socgen.lib.support import (
     chomp,
     difference,
     dig,
-    enumerate_values,
     flat_map_values,
     has_value,
     intersection,
     items,
     lookup,
     match_pattern,
-    number_text,
-    reverse,
     sorted_entries,
     stringify,
     unique,
@@ -245,10 +242,10 @@ def render(ir, resolution, contracts, module_name, simulation_contract, package_
         map(stringify, [entry["min_completed"] for entry in master_expectations])
     )
     master_max_response_errors_values = ", ".join(
-        map(stringify, [entry["max_response_errors"] for entry in reverse(master_expectations)])
+        map(stringify, [entry["max_response_errors"] for entry in reversed(master_expectations)])
     )
     master_max_decerr_values = ", ".join(
-        map(stringify, [entry["max_decerr"] for entry in reverse(master_expectations)])
+        map(stringify, [entry["max_decerr"] for entry in reversed(master_expectations)])
     )
 
     def render_master_threshold_override(expectation):
@@ -1285,23 +1282,20 @@ def clock_reset_logic(simulation_contract):
             f"  socgen_tb_clock #(.ClockIndex({index}), .PeriodNs({stringify(clock['period_ns'])}), .PhaseNs({stringify(clock['phase_ns'])})) i_clock_{domain} (.clk_o({port}));",
         ]
 
-    lines = flat_map_values(
-        build_line_2(clock, index) for (clock, index) in enumerate_values(clocks)
-    )
+    lines = flat_map_values(build_line_2(clock, index) for index, clock in enumerate(clocks))
     active_high_mask = sum(
-        1 << index if reset["active"] == "high" else 0
-        for (reset, index) in enumerate_values(resets)
+        1 << index if reset["active"] == "high" else 0 for index, reset in enumerate(resets)
     )
     lines.append(f"  logic [{stringify(len(resets) - 1)}:0] socgen_reset_bus;")
     lines.append("  logic socgen_runtime_reset_requested;")
     lines.append("  logic socgen_runtime_reset_active;")
     lines.append("  logic socgen_runtime_reset_done;")
     lines.append("  logic [5:1] socgen_runtime_reset_triggers;")
-    for reset, index in enumerate_values(resets):
+    for index, reset in enumerate(resets):
         lines.append(f"  logic {stringify(reset['port'])};")
         lines.append(f"  assign {stringify(reset['port'])} = socgen_reset_bus[{index}];")
     lines.append(
-        f"  socgen_tb_reset_sequencer #(.NumResets({len(resets)}), .ReleaseCycles({stringify(lookup(release_cycles, 0))}), .ActiveHighMask({len(resets)}'h{stringify(number_text(active_high_mask, 16))})) i_reset_sequencer (.ref_clk_i({stringify(reference_clock['port'])}), .runtime_reset_triggers_i(socgen_runtime_reset_triggers), .reset_o(socgen_reset_bus), .runtime_reset_requested_o(socgen_runtime_reset_requested), .runtime_reset_active_o(socgen_runtime_reset_active), .runtime_reset_done_o(socgen_runtime_reset_done));"
+        f"  socgen_tb_reset_sequencer #(.NumResets({len(resets)}), .ReleaseCycles({stringify(lookup(release_cycles, 0))}), .ActiveHighMask({len(resets)}'h{active_high_mask:x})) i_reset_sequencer (.ref_clk_i({stringify(reference_clock['port'])}), .runtime_reset_triggers_i(socgen_runtime_reset_triggers), .reset_o(socgen_reset_bus), .runtime_reset_requested_o(socgen_runtime_reset_requested), .runtime_reset_active_o(socgen_runtime_reset_active), .runtime_reset_done_o(socgen_runtime_reset_done));"
     )
     deasserted = " && ".join(
         map(

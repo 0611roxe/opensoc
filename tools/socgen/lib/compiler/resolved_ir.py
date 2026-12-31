@@ -5,7 +5,6 @@ from pathlib import Path
 from socgen.lib.support import (
     difference,
     dig,
-    enumerate_values,
     freeze,
     has_value,
     items,
@@ -187,7 +186,7 @@ def validate_indexed(value, label, *, named=True):
             return stringify(entry.get("name"))
         return [stringify(entry.get("master")), stringify(entry.get("region"))]
 
-    identities = [parse_identity(entry, index) for (entry, index) in enumerate_values(entries)]
+    identities = [parse_identity(entry, index) for index, entry in enumerate(entries)]
     empty_identity = any(
         any(not element for element in identity) if isinstance(identity, list) else not identity
         for identity in identities
@@ -200,7 +199,7 @@ def validate_indexed(value, label, *, named=True):
 
 
 def validate_endpoints(entries, kind):
-    for entry, index in enumerate_values(entries):
+    for index, entry in enumerate(entries):
         endpoint = require_hash(
             entry.get("endpoint"), f"{stringify(kind)} {stringify(entry.get('name'))} endpoint"
         )

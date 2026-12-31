@@ -14,7 +14,6 @@ from socgen.lib.compiler.config_values import (
 from socgen.lib.compiler.schema_validator import FABRIC_BACKENDS
 from socgen.lib.support import (
     difference,
-    enumerate_values,
     has_value,
     items,
     lookup,
@@ -32,7 +31,7 @@ def validate_endpoints(config):
     master_names = [name_value(entry.get("name"), "master.name") for entry in masters]
     if len(unique(master_names)) != len(master_names):
         fail_config("master names must be unique")
-    for master, index in enumerate_values(masters):
+    for index, master in enumerate(masters):
         map_value(master, f"master[{index}]")
         protocol = stringify(master.get("protocol"))
         width = integer(master.get("data_width"), f"master {master_names[index]}.data_width")

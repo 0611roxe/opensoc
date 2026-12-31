@@ -1,6 +1,5 @@
 from socgen.lib.support import (
     dig,
-    enumerate_values,
     has_value,
     intersection,
     items,
@@ -229,7 +228,7 @@ def plan(canonical):
                 reject_input(f"target {name}.qos.aging_thresholds must contain three entries")
             thresholds = [
                 bounded(value, 0, 1023, f"target {name}.qos.aging_thresholds[{index}]")
-                for (value, index) in enumerate_values(thresholds)
+                for index, value in enumerate(thresholds)
             ]
             return [
                 name,

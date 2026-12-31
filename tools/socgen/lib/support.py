@@ -8,15 +8,10 @@ import io
 import json
 import os
 import re
-import subprocess
 from collections import defaultdict
 from pathlib import Path
 
 import yaml
-
-
-def fail(error):
-    raise error if isinstance(error, BaseException) else ValueError(error)
 
 
 def stringify(value):
@@ -48,14 +43,6 @@ def parse_int(value, base=10):
     return int(value, base)
 
 
-def as_list(value):
-    if value is None:
-        return []
-    if isinstance(value, dict):
-        return list(value.items())
-    return value if isinstance(value, list) else [value]
-
-
 def as_dict(value):
     if value is None:
         return {}
@@ -70,10 +57,6 @@ def unique(values):
         if value not in out:
             out.append(value)
     return out
-
-
-def deduplicate(values):
-    values[:] = unique(values)
 
 
 def lookup(container, key):
@@ -121,23 +104,8 @@ def intersection(lhs, rhs):
     return lhs & rhs
 
 
-def merge_maps(left, right, callback):
-    result = left.copy()
-    for k, v in right.items():
-        result[k] = callback(k, left[k], v) if k in left else v
-    return result
-
-
 def items(data):
     return data.items() if isinstance(data, dict) else data
-
-
-def enumerate_values(data):
-    return ((v, i) for i, v in enumerate(items(data)))
-
-
-def indexes(data):
-    return range(len(data))
 
 
 def filtered(data, test):
@@ -172,18 +140,6 @@ def compact(data):
     if isinstance(data, dict):
         return {k: v for k, v in data.items() if v is not None}
     return [v for v in data if v is not None]
-
-
-def reverse(values):
-    return values[::-1]
-
-
-def shift(values):
-    return values.pop(0)
-
-
-def key_for(mapping, val):
-    return next((k for k, v in mapping.items() if v == val), None)
 
 
 def delete(data, key):
@@ -261,16 +217,6 @@ def content_hash(value):
 
 def file_hash(path):
     return content_hash(Path(path).read_bytes())
-
-
-def capture2e(*command):
-    proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return proc.stdout, proc.returncode
-
-
-def capture3(*command):
-    proc = subprocess.run(command, capture_output=True, text=True)
-    return proc.stdout, proc.stderr, proc.returncode
 
 
 def _immutable(*args, **kwargs):
@@ -363,14 +309,6 @@ def csv_text(rows, sep=","):
                 fields.append(value)
         buf.write(sep.join(fields) + "\n")
     return buf.getvalue()
-
-
-def values_at(data, *keys):
-    return [lookup(data, k) for k in keys]
-
-
-def number_text(n, base):
-    return format(n, {2: "b", 16: "x", 8: "o", 10: "d"}[base])
 
 
 def sorted_entries(data, **opts):

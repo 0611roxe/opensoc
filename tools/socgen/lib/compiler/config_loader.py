@@ -4,7 +4,6 @@ from pathlib import Path
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
     absolute_path,
-    merge_maps,
     read_yaml_text,
     realpath,
     stringify,
@@ -60,13 +59,14 @@ def load(path, *, root, stack=None):
 
 
 def deep_merge(base, override):
-
-    def build_key(_key, left, right):
-        if isinstance(left, dict) and isinstance(right, dict):
-            return deep_merge(left, right)
-        return right
-
-    return merge_maps(base, override, build_key)
+    """Merge mappings recursively. Explicit scalar and list values replace the base."""
+    result = base.copy()
+    for key, value in override.items():
+        inherited = base.get(key)
+        if isinstance(inherited, dict) and isinstance(value, dict):
+            value = deep_merge(inherited, value)
+        result[key] = value
+    return result
 
 
 def inside_root_ok(path, root):

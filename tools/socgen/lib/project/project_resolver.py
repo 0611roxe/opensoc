@@ -37,11 +37,9 @@ from socgen.lib.project.allocation_lock import (
 from socgen.lib.support import (
     absolute_path,
     as_dict,
-    deduplicate,
     delete,
     difference,
     dig,
-    enumerate_values,
     filtered,
     flat_map_values,
     glob_paths,
@@ -153,7 +151,7 @@ def resolve(*, project_path, root, previous_lock_path=None):
         )
         if has_value(core_contract):
             provider_manifests.extend(core_contract["manifests"])
-        deduplicate(provider_manifests)
+        provider_manifests = unique(provider_manifests)
         config.get("ip_manifests").extend(provider_manifests)
         config["platform"] = None
         config["features"] = deep_copy(
@@ -381,7 +379,7 @@ def resolve(*, project_path, root, previous_lock_path=None):
         )
         config.get("configuration_inputs").extend(software_inputs)
         config.get("configuration_inputs").extend(provider_manifests)
-        deduplicate(config.get("configuration_inputs"))
+        config["configuration_inputs"] = unique(config["configuration_inputs"])
         config.get("configuration_inputs").sort()
         resolved_provider_instances = provider_instances(
             enabled, entries, source_bundles, config, address_result, generated_interrupts
@@ -713,7 +711,7 @@ def allocate_addresses(project, enabled, entries, base_regions, old_lock, addres
     ]
 
     def build_pool_name(pool_name, pool):
-        for range, index in enumerate_values(pool.get("reserved", [])):
+        for index, range in enumerate(pool.get("reserved", [])):
             reserved.append(
                 {
                     "name": f"pool:{stringify(pool_name)}:reserved:{index}",
@@ -1222,8 +1220,7 @@ def assign_indices(entries, previous):
     ]
     order = stable_order(list(entries.keys()), previous, existing)
     return {
-        name: {**deep_copy(entries[name]), **{"index": index}}
-        for (name, index) in enumerate_values(order)
+        name: {**deep_copy(entries[name]), **{"index": index}} for index, name in enumerate(order)
     }
 
 
@@ -1237,9 +1234,7 @@ def assign_array_indices(entries, previous):
     ]
     return [
         {**deep_copy(by_name[name]), **{"index": index}}
-        for (name, index) in enumerate_values(
-            stable_order(list(by_name.keys()), previous, existing)
-        )
+        for index, name in enumerate(stable_order(list(by_name.keys()), previous, existing))
     ]
 
 

@@ -4,7 +4,6 @@ import socgen.lib.diagnostics as diagnostics
 import socgen.lib.planning.fabric_budget as fabric_budget
 from socgen.lib.support import (
     dig,
-    enumerate_values,
     flat_map_values,
     is_frozen,
     items,
@@ -66,7 +65,7 @@ class TestFabricBudget(unittest.TestCase):
                         "latency_budget_cycles": 64,
                     },
                 }
-                for ((name, protocol, adapters), index) in enumerate_values(specs)
+                for index, (name, protocol, adapters) in enumerate(specs)
             ]
 
             def build_path(master):

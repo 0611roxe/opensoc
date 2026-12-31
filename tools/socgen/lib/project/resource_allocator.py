@@ -1,6 +1,5 @@
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
-    enumerate_values,
     items,
     lookup,
     parse_int,
@@ -22,7 +21,7 @@ def array(entries, *, label, name_key="name"):
             return stringify(entry[name_key])
 
         ordered = order(entries, label=label, callback=build_ordered)
-        return [{**entry, **{"index": index}} for (entry, index) in enumerate_values(ordered)]
+        return [{**entry, **{"index": index}} for index, entry in enumerate(ordered)]
     except KeyError:
         return reject_input(f"{label} entry is missing {stringify(name_key)}")
 
@@ -39,9 +38,7 @@ def mapping(entries, *, label):
         return lookup(pair, -1).get("index")
 
     ordered = order(pairs, label=label, index_value=build_ordered_3, callback=build_ordered_2)
-    return {
-        name: {**entry, **{"index": index}} for ((name, entry), index) in enumerate_values(ordered)
-    }
+    return {name: {**entry, **{"index": index}} for index, (name, entry) in enumerate(ordered)}
 
 
 def make_module(entry):

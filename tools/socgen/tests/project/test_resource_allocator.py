@@ -2,7 +2,6 @@ import unittest
 
 import socgen.lib.diagnostics as diagnostics
 import socgen.lib.project.resource_allocator as resource_allocator
-from socgen.lib.support import reverse
 
 
 class TestResourceAllocator(unittest.TestCase):
@@ -15,7 +14,7 @@ class TestResourceAllocator(unittest.TestCase):
         ]:
             self.fail("implicit stable-name allocation failed")
         explicit = [{"name": "zeta", "index": 0}, {"name": "alpha", "index": 1}]
-        ordered = resource_allocator.array(reverse(explicit), label="masters")
+        ordered = resource_allocator.array(explicit[::-1], label="masters")
         if [entry.get("name") for entry in ordered] != ["zeta", "alpha"]:
             self.fail("explicit allocation failed")
         targets = {

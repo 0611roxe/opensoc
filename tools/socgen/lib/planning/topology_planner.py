@@ -1,6 +1,5 @@
 import socgen.lib.planning.capability_planner as capability_planner
 from socgen.lib.support import (
-    enumerate_values,
     has_value,
     index_of,
     items,
@@ -76,9 +75,7 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
                 capability_plan,
             )
 
-        master_plan = [
-            build_master_plan(master, index) for (master, index) in enumerate_values(masters)
-        ]
+        master_plan = [build_master_plan(master, index) for index, master in enumerate(masters)]
 
         def build_target_plan(pair, index):
             (name, target) = pair
@@ -131,7 +128,7 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
 
         target_plan = [
             build_target_plan((name, target), index)
-            for ((name, target), index) in enumerate_values(targets)
+            for index, (name, target) in enumerate(targets.items())
         ]
         target_names = list(targets.keys())
         region_names = [region["name"] for region in regions]
@@ -146,7 +143,7 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
                 "end": "0x%08x" % (integer(region["end"], f"region {region['name']}.end"),),
                 "access": region["access"],
             }
-            for (region, index) in enumerate_values(regions)
+            for index, region in enumerate(regions)
         ]
         planned_paths = [
             {

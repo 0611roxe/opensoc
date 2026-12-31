@@ -19,8 +19,6 @@ from socgen.lib.compiler.manifest_sources import (
     repository_filelist_sources,
 )
 from socgen.lib.support import (
-    deduplicate,
-    enumerate_values,
     flat_map_values,
     has_value,
     intersection,
@@ -75,7 +73,7 @@ def _source_groups(repo_root, name, implementation):
                 )
             )
             dependencies_from_filelist.append(filelist)
-        deduplicate(files)
+        files = unique(files)
         if not files:
             fail_config(f"IP manifest {name} source group {stringify(group_name)} is empty")
         if len(unique(files)) != len(files):
@@ -86,7 +84,7 @@ def _source_groups(repo_root, name, implementation):
 
     source_groups = [
         parse_source_group(group, group_index)
-        for (group, group_index) in enumerate_values(
+        for group_index, group in enumerate(
             array_value(
                 implementation.get("source_groups"),
                 f"IP manifest {name}.master_implementation.source_groups",
@@ -181,7 +179,7 @@ def parse_master(repo_root, path, name, manifest):
                 macro,
                 f"IP manifest {name}.master_implementation.defines.{mode}[{macro_index}]",
             )
-            for (macro, macro_index) in enumerate_values(
+            for macro_index, macro in enumerate(
                 array_value(
                     define_map.get(mode, []),
                     f"IP manifest {name}.master_implementation.defines.{mode}",

@@ -16,7 +16,6 @@ from socgen.lib.compiler.master_manifest import parse_master
 from socgen.lib.compiler.profile_manifest import parse_profile
 from socgen.lib.compiler.target_manifest import provider_classes, target_bindings
 from socgen.lib.support import (
-    enumerate_values,
     flatten,
     read_yaml_text,
     stringify,
@@ -26,7 +25,7 @@ from socgen.lib.support import (
 
 def _rtl_sources(repo_root, name, manifest):
     interfaces = array_value(manifest.get("interfaces", []), f"IP manifest {name}.interfaces")
-    for interface, interface_index in enumerate_values(interfaces):
+    for interface_index, interface in enumerate(interfaces):
         map_value(interface, f"IP manifest {name}.interfaces[{interface_index}]")
         name_value(interface.get("name"), f"IP manifest {name}.interface.name")
         if not stringify(interface.get("protocol")):
@@ -52,7 +51,7 @@ def _rtl_sources(repo_root, name, manifest):
 
     include_dirs = [
         parse_include_dir(directory, directory_index)
-        for (directory, directory_index) in enumerate_values(
+        for directory_index, directory in enumerate(
             array_value(manifest.get("include_dirs", []), f"IP manifest {name}.include_dirs")
         )
     ]
@@ -82,7 +81,7 @@ def _rtl_sources(repo_root, name, manifest):
 
     source_filelists = [
         parse_source_filelist(entry, filelist_index)
-        for (entry, filelist_index) in enumerate_values(
+        for filelist_index, entry in enumerate(
             array_value(
                 manifest.get("source_filelists", []), f"IP manifest {name}.source_filelists"
             )

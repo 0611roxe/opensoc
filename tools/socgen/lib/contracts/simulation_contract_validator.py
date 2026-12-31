@@ -7,7 +7,6 @@ import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
     difference,
     dig,
-    enumerate_values,
     freeze,
     has_value,
     items,
@@ -117,7 +116,7 @@ def validate_clocks(values_):
         )
         return clock.get("domain")
 
-    domains = [parse_domain(clock, index) for (clock, index) in enumerate_values(values_)]
+    domains = [parse_domain(clock, index) for index, clock in enumerate(values_)]
     unique(domains, "clock domains")
     unique([clock.get("port") for clock in values_], "clock ports")
     return domains
@@ -139,7 +138,7 @@ def validate_resets(values_, clock_domains):
         )
         return reset.get("domain")
 
-    domains = [parse_domain_2(reset, index) for (reset, index) in enumerate_values(values_)]
+    domains = [parse_domain_2(reset, index) for index, reset in enumerate(values_)]
     unique(domains, "reset domains")
     unique([reset.get("port") for reset in values_], "reset ports")
     if sorted_entries(domains) != sorted_entries(clock_domains):
@@ -170,7 +169,7 @@ def validate_external_ports(values_):
             enum(port.get("default_policy"), f"{path}.default_policy", DEFAULT_POLICIES)
         return port.get("name")
 
-    names = [parse_name(port, index) for (port, index) in enumerate_values(values_)]
+    names = [parse_name(port, index) for index, port in enumerate(values_)]
     return unique(names, "external port names")
 
 
@@ -199,7 +198,7 @@ def validate_pin_connections(values_, external_ports):
         return connection["to"]
 
     destinations = [
-        parse_destination(connection, index) for (connection, index) in enumerate_values(values_)
+        parse_destination(connection, index) for index, connection in enumerate(values_)
     ]
     return unique(destinations, "pin connection destinations")
 
@@ -245,7 +244,7 @@ def validate_memories(values_, clock_domains):
             fail_contract(f"{path} non-boot memory cannot use firmware init")
         return memory.get("target")
 
-    targets = [parse_target(memory, index) for (memory, index) in enumerate_values(values_)]
+    targets = [parse_target(memory, index) for index, memory in enumerate(values_)]
     unique(targets, "memory targets")
     boots = sum(memory.get("role") == "boot" for memory in values_)
     if boots != 1:
@@ -329,7 +328,7 @@ def validate_master_expectations(values_):
     nonempty_array(values_, "master_expectations")
     names = []
     indices = []
-    for expectation, array_index in enumerate_values(values_):
+    for array_index, expectation in enumerate(values_):
         path = f"master_expectations[{stringify(array_index)}]"
         exact_hash(
             expectation,

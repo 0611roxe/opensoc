@@ -5,7 +5,6 @@ import socgen.lib.contracts.simulation_contract as simulation_contract
 from socgen.lib.support import (
     difference,
     dig,
-    enumerate_values,
     filtered,
     flat_map_values,
     group_by,
@@ -291,7 +290,7 @@ def irq_header(ir):
     if not interrupts:
         lines.append(f"  SOCGEN_{stringify(name.upper())}_IRQ_NONE = 0u")
     else:
-        for interrupt, index in enumerate_values(interrupts):
+        for index, interrupt in enumerate(interrupts):
             if index == len(interrupts) - 1:
                 suffix = ""
             else:
@@ -485,7 +484,7 @@ def devices(ir):
 
     return [
         build_instance_2(instance, index)
-        for (instance, index) in enumerate_values(
+        for index, instance in enumerate(
             software_provider_registry.resolve(resolution["instances"])
         )
     ]
@@ -604,7 +603,7 @@ def selftests(ir):
             "auxiliary_index": test[3],
             "stage": 1375735808 + index,
         }
-        for (test, index) in enumerate_values(tests)
+        for index, test in enumerate(tests)
     ]
 
 

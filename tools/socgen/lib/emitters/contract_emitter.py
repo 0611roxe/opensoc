@@ -1,7 +1,6 @@
 import functools
 
 from socgen.lib.support import (
-    enumerate_values,
     flat_map_values,
     has_value,
     items,
@@ -229,7 +228,7 @@ def instance_file(name, targets, interrupts, clocks, providers, bindings):
         lines.append(
             f'''  localparam string SOCGEN_TARGET_{index}_CLOCK = "{stringify(endpoint["clock_domain"])}";'''
         )
-    for entry, index in enumerate_values(interrupts):
+    for index, entry in enumerate(interrupts):
         lines.append(
             f"  localparam int unsigned SOCGEN_IRQ_{index}_SOURCE = {stringify(entry['source'])};"
         )
@@ -240,7 +239,7 @@ def instance_file(name, targets, interrupts, clocks, providers, bindings):
         lines.append(
             f'''  localparam string SOCGEN_IRQ_{index}_TARGET = "{stringify(entry["plic_target"])}";'''
         )
-    for (domain, entry), index in enumerate_values(clocks):
+    for index, (domain, entry) in enumerate(clocks.items()):
         lines.append(f'  localparam string SOCGEN_CLOCK_{index}_DOMAIN = "{domain}";')
         lines.append(
             f'''  localparam string SOCGEN_CLOCK_{index}_SIGNAL = "{stringify(entry["clock"])}";'''
@@ -281,7 +280,7 @@ def control_file(name, interrupts, clocks, irq_bindings, clock_bindings):
     lines.append(");")
     lines.append(f"  localparam int unsigned SOCGEN_CONTROL_IRQ_COUNT = {len(interrupts)};")
     lines.append(f"  localparam int unsigned SOCGEN_CONTROL_CLOCK_COUNT = {len(clocks)};")
-    for entry, index in enumerate_values(interrupts):
+    for index, entry in enumerate(interrupts):
         binding = lookup(irq_bindings, entry["source"])
         if has_value(binding):
             sync_chain = binding["sync_chain"]
@@ -309,7 +308,7 @@ def control_file(name, interrupts, clocks, irq_bindings, clock_bindings):
         lines.append(
             f"  localparam int unsigned SOCGEN_CONTROL_IRQ_{index}_SYNC_STAGES = {len(sync_chain)};"
         )
-    for (domain, entry), index in enumerate_values(clocks):
+    for index, (domain, entry) in enumerate(clocks.items()):
         binding = lookup(clock_bindings, domain)
         if has_value(binding):
             reset_owner = binding["reset_owner"]

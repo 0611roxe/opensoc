@@ -13,7 +13,6 @@ from socgen.lib.compiler.config_values import (
 )
 from socgen.lib.support import (
     compact,
-    enumerate_values,
     group_by,
     has_value,
     items,
@@ -188,7 +187,7 @@ def target_bindings(repo_root, name, manifest, source_paths):
 
     target_bindings = [
         parse_target_binding(binding, binding_index)
-        for (binding, binding_index) in enumerate_values(
+        for binding_index, binding in enumerate(
             array_value(manifest.get("target_bindings", []), f"IP manifest {name}.target_bindings")
         )
     ]
@@ -279,7 +278,7 @@ def provider_classes(repo_root, name, manifest, source_paths):
 
     provider_classes = [
         parse_provider_class(provider, provider_index)
-        for (provider, provider_index) in enumerate_values(
+        for provider_index, provider in enumerate(
             array_value(
                 manifest.get("provider_classes", []), f"IP manifest {name}.provider_classes"
             )

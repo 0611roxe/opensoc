@@ -3,8 +3,6 @@ from socgen.lib.support import (
     flat_map_values,
     has_value,
     lookup,
-    number_text,
-    reverse,
     stringify,
     union,
 )
@@ -57,10 +55,10 @@ def template(ir):
             value = boot_mask
         else:
             value = 0
-        return f"{len(regions)}'h{stringify(number_text(value, 16))}"
+        return f"{len(regions)}'h{value:x}"
 
     boot_acl_defaults = ", ".join(
-        map(stringify, [build_boot_acl_default(master) for master in reverse(masters)])
+        map(stringify, [build_boot_acl_default(master) for master in reversed(masters)])
     )
     reset_fabric_enable = management.get("reset_fabric_enable", False) is True
 
@@ -70,7 +68,7 @@ def template(ir):
         return "32'h%08x" % (value,)
 
     source_defaults = ", ".join(
-        map(stringify, [build_source_default(master) for master in reverse(masters)])
+        map(stringify, [build_source_default(master) for master in reversed(masters)])
     )
 
     def build_target_default(target):
@@ -79,7 +77,7 @@ def template(ir):
         return "32'h%08x" % (value,)
 
     target_defaults = ", ".join(
-        map(stringify, [build_target_default(target) for target in reverse(targets)])
+        map(stringify, [build_target_default(target) for target in reversed(targets)])
     )
 
     def build_aging_default(target):
@@ -92,7 +90,7 @@ def template(ir):
         return "32'h%08x" % (value,)
 
     aging_defaults = ", ".join(
-        map(stringify, [build_aging_default(target) for target in reverse(targets)])
+        map(stringify, [build_aging_default(target) for target in reversed(targets)])
     )
     target_index_width = max([(len(targets) - 1).bit_length(), 1])
     rules = ",\n      ".join(
@@ -100,18 +98,18 @@ def template(ir):
             stringify,
             [
                 f"'{{idx: 32'd{stringify(region['target_index'])}, start_addr: {hex(region['start'])}, end_addr: {hex(region['end'])}}}"
-                for region in reverse(regions)
+                for region in reversed(regions)
             ],
         )
     )
-    starts = ", ".join(map(stringify, [hex(region["start"]) for region in reverse(regions)]))
-    ends = ", ".join(map(stringify, [hex(region["end"]) for region in reverse(regions)]))
+    starts = ", ".join(map(stringify, [hex(region["start"]) for region in reversed(regions)]))
+    ends = ", ".join(map(stringify, [hex(region["end"]) for region in reversed(regions)]))
     target_indices = ", ".join(
         map(
             stringify,
             [
                 f"{stringify(target_index_width)}'d{stringify(region['target_index'])}"
-                for region in reverse(regions)
+                for region in reversed(regions)
             ],
         )
     )
@@ -176,7 +174,7 @@ module socgen_{name}_fabric_template #(
   localparam logic [NumTargets-1:0][31:0] QosTargetDefaults = '{{{stringify(target_defaults)}}};
   localparam logic [NumTargets-1:0][31:0] QosAgingDefaults = '{{{stringify(aging_defaults)}}};
   localparam logic [NumMasters-1:0][NumRegions-1:0] BootAclReset = '{{{stringify(boot_acl_defaults)}}};
-  localparam logic [NumMasters-1:0] BootMasterMask = {len(masters)}'h{stringify(number_text(boot_master_mask, 16))};
+  localparam logic [NumMasters-1:0] BootMasterMask = {len(masters)}'h{boot_master_mask:x};
   logic [NumMasters-1:0][NumRegions-1:0] acl_mask;
 
   always_comb begin

@@ -3,7 +3,6 @@ import re
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
     as_dict,
-    enumerate_values,
     filtered,
     find_match,
     group_by,
@@ -335,7 +334,7 @@ def normalize_reserved(reserved, limit):
                 f"reserved address window is missing {stringify(exception.args[0])}"
             )
 
-    return [parse_normalize_reserved(entry, index) for (entry, index) in enumerate_values(reserved)]
+    return [parse_normalize_reserved(entry, index) for index, entry in enumerate(reserved)]
 
 
 def normalize_lock(lock):
