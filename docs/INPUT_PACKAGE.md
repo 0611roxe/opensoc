@@ -67,6 +67,16 @@
 | `software` | `xlen`、`march`、`mabi`、启动文件、镜像地址和 `pass_mailbox`。`custom` 需要提供 `sources`，`baremetal_selftest` 由框架选择自检源码 |
 | `simulation` | 可选的时钟周期和相位、复位长度、超时、种子、各主端口最小完成数与允许的错误数 |
 
+### 仿真结果邮箱
+
+`software.pass_mailbox.memory` 指定一块可写的 `role: data` 存储器。固件宏 `SOCGEN_PASS_MAILBOX_ADDRESS` 和仿真监视器都使用这块存储器的已分配基址加 `offset`。多块数据存储器时，通用宏 `SOCGEN_DATA_MEMORY_BASE` 仍指向按名称排序的第一块数据存储器。
+
+邮箱占用一个 32 位字，偏移按 4 字节对齐。邮箱前的三个字依次存放实际值、期望值和测试阶段，因此 `offset` 最小为 12，最大为存储器字节数减 4。通过值和失败值须为不同的 32 位无符号整数。以下配置将邮箱放在 16 KiB 数据存储器的最后 16 字节起始处。
+
+```yaml
+  pass_mailbox: { memory: data_ram, offset: 0x3ff0, value: 1, fail_value: 2 }
+```
+
 ## 核接入
 
 在外部包 `soc/catalog/cores/<provider>.yaml` 声明架构、AXI4 端点、复位向量限制、中断输入、参数、软件 ABI 及实现清单。按[核格式](../soc/catalog/core_schema.yaml)选择适配器，核对 [AXI 主端口适配器](../tools/socgen/lib/providers/masters/axi_master.py)的信号、位宽和复位极性。核接口不同需要包装或扩展适配器。替换核后复核启动地址、编译器 ISA、邮箱、异常与中断路径，并重新运行完整工程。

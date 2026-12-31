@@ -79,6 +79,8 @@ def emit(ir, fragment_contracts):
             "smoke_name": file_name,
             "module_name": module_name,
         }
+    except simulation_contract_module.Error as error:
+        fail_emit(str(error))
     except KeyError as error:
         return fail_emit(f"simulation contract is missing {stringify(error.args[0])}")
 
@@ -572,43 +574,26 @@ def repository_source(path):
     )
 
 
-def mailbox_contract(ir, simulation_contract):
-    contract = dig(simulation_contract, "observers", "mailbox")
-    target = next((entry for entry in ir["targets"] if entry["name"] == contract["target"]), None)
-    if not has_value(target):
-        fail_emit(f"mailbox target {stringify(contract.get('target'))} is absent from resolved IR")
-    bytes = dig(target, "endpoint", "data_width") // 8
-    offset = contract["offset"]
-    if offset < 12:
+def mailbox_contract(ir: dict, simulation_contract: dict) -> dict:
+    contract = simulation_contract["observers"]["mailbox"]
+    region = simulation_contract_module.mailbox_region(ir, contract)
+    name = region["target"]
+    target = next((entry for entry in ir["targets"] if entry["name"] == name), None)
+    if target is None:
+        fail_emit(f"mailbox target {name} is absent from resolved IR")
+    word_bytes = target["endpoint"]["data_width"] // 8
+    if contract["offset"] < 12:
         fail_emit("mailbox diagnostic words require at least 12 preceding bytes")
-    expressions = {
-        "expression": memory_word_expression(target["name"], bytes, offset),
-        "stage_expression": memory_word_expression(target["name"], bytes, contract["stage_offset"]),
-        "expected_expression": memory_word_expression(
-            target["name"], bytes, contract["expected_offset"]
-        ),
-        "got_expression": memory_word_expression(target["name"], bytes, contract["got_offset"]),
-    }
-    region = next(
-        (
-            entry
-            for entry in ir["regions"]
-            if entry["target"] == target["name"]
-            and contract["offset"] < difference(entry["end"], entry["start"])
-        ),
-        None,
-    )
-    if not has_value(region):
-        fail_emit(
-            f"mailbox target {stringify(target.get('name'))} lacks a region covering offset {stringify(contract.get('offset'))}"
-        )
     return {
-        **expressions,
-        **{
-            "pass_value": contract["pass_value"],
-            "fail_value": contract["fail_value"],
-            "address": region["start"] + contract["offset"],
-        },
+        "expression": memory_word_expression(name, word_bytes, contract["offset"]),
+        "stage_expression": memory_word_expression(name, word_bytes, contract["stage_offset"]),
+        "expected_expression": memory_word_expression(
+            name, word_bytes, contract["expected_offset"]
+        ),
+        "got_expression": memory_word_expression(name, word_bytes, contract["got_offset"]),
+        "pass_value": contract["pass_value"],
+        "fail_value": contract["fail_value"],
+        "address": region["start"] + contract["offset"],
     }
 
 

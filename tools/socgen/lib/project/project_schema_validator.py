@@ -541,7 +541,11 @@ def validate_mailbox(value, memories):
     if has_value(dig(memory, "parameters", "read_only")):
         reject_input("project.software.pass_mailbox memory must be writable")
     offset = integer(value.get("offset"), "project.software.pass_mailbox.offset")
-    if not (offset >= 0 and offset % 4 == 0 and (offset + 4 <= memory["size"])):
+    if offset < 12:
+        reject_input(
+            "project.software.pass_mailbox.offset requires 12 preceding bytes for diagnostics"
+        )
+    if offset % 4 or offset + 4 > memory["size"]:
         reject_input("project.software.pass_mailbox offset must be 4-byte aligned and in range")
     pass_value = integer(value.get("value"), "project.software.pass_mailbox.value")
     fail_value = integer(
@@ -549,6 +553,8 @@ def validate_mailbox(value, memories):
     )
     if not all(0 <= entry <= 4294967295 for entry in [pass_value, fail_value]):
         reject_input("project.software.pass_mailbox values must fit 32 bits")
+    if pass_value == fail_value:
+        reject_input("project.software.pass_mailbox pass and fail values must differ")
     return {"memory": memory_name, "offset": offset, "value": pass_value, "fail_value": fail_value}
 
 

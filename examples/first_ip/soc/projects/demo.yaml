@@ -33,4 +33,4 @@ software:
   startup: software/tests/simple_soc/minimal_start.S
   sources: [software/tests/simple_soc/reference.c]
   image_base: 0x01000000
-  pass_mailbox: { memory: data_ram, offset: 0, value: 1, fail_value: 2 }
+  pass_mailbox: { memory: data_ram, offset: 0x3ff0, value: 1, fail_value: 2 }

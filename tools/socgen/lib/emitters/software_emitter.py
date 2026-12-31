@@ -204,6 +204,7 @@ def platform_header(ir):
         None,
     )
     mailbox = resolution["software_contract"]["pass_mailbox"]
+    mailbox_region = simulation_contract.mailbox_region(ir, mailbox)
     workload = resolution["software_contract"].get("workload", "custom")
     stress_iterations = resolution["software_contract"].get("stress_iterations", 0)
     stress_seed = resolution["software_contract"].get("stress_seed", 1)
@@ -259,7 +260,8 @@ def platform_header(ir):
         "#define SOCGEN_PLIC_MACHINE_CONTEXT 0u",
         "#define SOCGEN_CLINT_BASE UINT32_C(0x%08X)" % (clint["base"],),
         "#define SOCGEN_CLINT_HART_COUNT %du" % (dig(clint, "parameters", "hart_count"),),
-        "#define SOCGEN_PASS_MAILBOX_ADDRESS UINT32_C(0x%08X)" % (data_base + mailbox["offset"],),
+        "#define SOCGEN_PASS_MAILBOX_ADDRESS UINT32_C(0x%08X)"
+        % (mailbox_region["start"] + mailbox["offset"],),
         "#define SOCGEN_PASS_MAILBOX_VALUE UINT32_C(0x%08X)" % (mailbox["value"],),
         "#define SOCGEN_FAIL_MAILBOX_VALUE UINT32_C(0x%08X)" % (mailbox["fail_value"],),
         "#define SOCGEN_WORKLOAD_CUSTOM 0u",

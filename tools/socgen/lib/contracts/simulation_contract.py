@@ -289,27 +289,25 @@ def master_expectations(ir, simulation):
     ]
 
 
-def mailbox_observer(ir, resolution):
+def mailbox_region(ir: dict, mailbox: dict) -> dict:
+    """Use the named data memory for both the firmware address and the simulation monitor."""
+    name = mailbox["memory"]
+    region = next((item for item in ir["regions"] if item["name"] == name), None)
+    if region is None:
+        fail_contract(f"mailbox memory {name} has no resolved region")
+    if mailbox.get("target", region["target"]) != region["target"]:
+        fail_contract(f"mailbox memory {name} does not map to target {mailbox['target']}")
+    if not 0 <= mailbox["offset"] <= region["end"] - region["start"] - 4:
+        fail_contract(f"mailbox word is outside memory {name}")
+    return region
+
+
+def mailbox_observer(ir: dict, resolution: dict) -> dict:
     contract = resolution["software_contract"]["pass_mailbox"]
-    memory_name = contract["memory"]
-    instance = next(
-        (entry for entry in resolution["instances"] if entry["name"] == memory_name), None
-    )
-    target_name = instance and instance["target"]
-    if not target_name:
-        target_name = (
-            next((region for region in ir["regions"] if region["name"] == memory_name), None)[
-                "target"
-            ]
-            if next((region for region in ir["regions"] if region["name"] == memory_name), None)
-            is not None
-            else None
-        )
-    if not has_value(target_name):
-        fail_contract(f"mailbox memory {stringify(memory_name)} has no target")
+    region = mailbox_region(ir, contract)
     return {
-        "memory": memory_name,
-        "target": target_name,
+        "memory": contract["memory"],
+        "target": region["target"],
         "offset": contract["offset"],
         "stage_offset": contract["offset"] - 4,
         "expected_offset": contract["offset"] - 8,
