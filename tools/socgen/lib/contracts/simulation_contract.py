@@ -1,6 +1,7 @@
 import copy
 
 import socgen.lib.contracts.simulation_contract_validator as simulation_contract_validator
+from socgen.lib.contracts.clock_domains import ordered_domains
 from socgen.lib.support import (
     difference,
     dig,
@@ -132,7 +133,7 @@ def clock_contract(domains, simulation):
             "period_ns": simulation["clock_periods_ns"][name],
             "phase_ns": simulation["clock_phases_ns"][name],
         }
-        for (name, domain) in items(ordered_domains(domains))
+        for (name, domain) in ordered_domains(domains)
     ]
 
 
@@ -144,16 +145,8 @@ def reset_contract(domains, simulation):
             "active": domain["reset_active"],
             "release_after_reference_cycles": simulation["reset_cycles"],
         }
-        for (name, domain) in items(ordered_domains(domains))
+        for (name, domain) in ordered_domains(domains)
     ]
-
-
-def ordered_domains(domains):
-
-    def make_ordered_domain(name, _domain):
-        return [0 if name == "fabric" else 1, name]
-
-    return sorted_entries(items(domains), key=lambda pair: make_ordered_domain(*pair))
 
 
 def external_memory_targets(ir, resolution, providers):

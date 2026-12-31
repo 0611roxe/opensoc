@@ -24,7 +24,7 @@ def emit(ir):
             "smoke_name": smoke_name,
         }
     except KeyError as error:
-        raise Error(f"resolved IR missing {stringify(error.args[0])}")
+        raise Error(f"resolved IR missing {error.args[0]}")
 
 
 def template(ir):
@@ -97,7 +97,7 @@ def template(ir):
         map(
             stringify,
             [
-                f"'{{idx: 32'd{stringify(region['target_index'])}, start_addr: {hex(region['start'])}, end_addr: {hex(region['end'])}}}"
+                f"'{{idx: 32'd{region['target_index']}, start_addr: {hex(region['start'])}, end_addr: {hex(region['end'])}}}"
                 for region in reversed(regions)
             ],
         )
@@ -107,31 +107,28 @@ def template(ir):
     target_indices = ", ".join(
         map(
             stringify,
-            [
-                f"{stringify(target_index_width)}'d{stringify(region['target_index'])}"
-                for region in reversed(regions)
-            ],
+            [f"{target_index_width}'d{region['target_index']}" for region in reversed(regions)],
         )
     )
     master_by_name = {entry["name"]: entry["index"] for entry in masters}
 
     def build_acl(region):
         return [
-            f"    acl_mask[{stringify(master_by_name[master])}][{region['index']}] = 1'b1;"
+            f"    acl_mask[{master_by_name[master]}][{region['index']}] = 1'b1;"
             for master in region["access"]
         ]
 
     acl = "\n".join(map(stringify, flat_map_values(build_acl(region) for region in regions)))
     return f"""// Generated normalized AXI fabric template. Do not edit.
 module socgen_{name}_fabric_template #(
-  parameter bit EnableRuntimeConfig = 1'b{stringify(1 if has_value(qos_runtime) else 0)},
+  parameter bit EnableRuntimeConfig = 1'b{(1 if has_value(qos_runtime) else 0)},
   parameter bit InputsAlreadyNormalized = 1'b0
 ) (
-  input logic [{stringify(len(masters) - 1)}:0] master_clk_i,
-  input logic [{stringify(len(masters) - 1)}:0] master_rst_ni,
-  AXI_BUS.Slave normalized_masters [{stringify(len(masters) - 1)}:0],
+  input logic [{len(masters) - 1}:0] master_clk_i,
+  input logic [{len(masters) - 1}:0] master_rst_ni,
+  AXI_BUS.Slave normalized_masters [{len(masters) - 1}:0],
   input logic fabric_clk_i, input logic fabric_rst_ni,
-  AXI_BUS.Master normalized_targets [{stringify(len(targets) - 1)}:0],
+  AXI_BUS.Master normalized_targets [{len(targets) - 1}:0],
   input logic [ocn_cfg_pkg::OCN_CFG_ADDR_WIDTH-1:0] cfg_awaddr_i,
   input logic cfg_awvalid_i, output logic cfg_awready_o,
   input logic [31:0] cfg_wdata_i, input logic [3:0] cfg_wstrb_i, input logic cfg_wvalid_i,
@@ -142,57 +139,57 @@ module socgen_{name}_fabric_template #(
   output logic cfg_arready_o, output logic [31:0] cfg_rdata_o,
   output logic [1:0] cfg_rresp_o, output logic cfg_rvalid_o, input logic cfg_rready_i,
   output logic fabric_enable_o, output logic quiesce_o, output logic cfg_apply_pulse_o,
-  output logic fabric_idle_o, output logic [{stringify(len(masters) - 1)}:0][31:0] master_cfg_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] decerr_count_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_accepted_count_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_completed_count_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_outstanding_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_outstanding_hwm_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_command_stall_cycles_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_response_stall_cycles_o,
-  output logic [{stringify(len(masters) - 1)}:0] master_overflow_status_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_command_wait_max_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_max_service_gap_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] master_response_error_count_o,
-  output logic [{stringify(len(targets) - 1)}:0][31:0] qos_grant_count_o,
-  output logic [{stringify(len(targets) - 1)}:0][31:0] qos_max_service_gap_o,
-  output logic [{stringify(len(targets) - 1)}:0][31:0] qos_max_age_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] qos_promotion_count_o,
-  output logic [{stringify(len(masters) - 1)}:0][31:0] qos_budget_blocked_cycles_o
+  output logic fabric_idle_o, output logic [{len(masters) - 1}:0][31:0] master_cfg_o,
+  output logic [{len(masters) - 1}:0][31:0] decerr_count_o,
+  output logic [{len(masters) - 1}:0][31:0] master_accepted_count_o,
+  output logic [{len(masters) - 1}:0][31:0] master_completed_count_o,
+  output logic [{len(masters) - 1}:0][31:0] master_outstanding_o,
+  output logic [{len(masters) - 1}:0][31:0] master_outstanding_hwm_o,
+  output logic [{len(masters) - 1}:0][31:0] master_command_stall_cycles_o,
+  output logic [{len(masters) - 1}:0][31:0] master_response_stall_cycles_o,
+  output logic [{len(masters) - 1}:0] master_overflow_status_o,
+  output logic [{len(masters) - 1}:0][31:0] master_command_wait_max_o,
+  output logic [{len(masters) - 1}:0][31:0] master_max_service_gap_o,
+  output logic [{len(masters) - 1}:0][31:0] master_response_error_count_o,
+  output logic [{len(targets) - 1}:0][31:0] qos_grant_count_o,
+  output logic [{len(targets) - 1}:0][31:0] qos_max_service_gap_o,
+  output logic [{len(targets) - 1}:0][31:0] qos_max_age_o,
+  output logic [{len(masters) - 1}:0][31:0] qos_promotion_count_o,
+  output logic [{len(masters) - 1}:0][31:0] qos_budget_blocked_cycles_o
 );
   typedef axi_pkg::xbar_rule_32_t rule_t;
   localparam int unsigned NumMasters = {len(masters)};
   localparam int unsigned NumTargets = {len(targets)};
   localparam int unsigned NumRegions = {len(regions)};
   localparam rule_t [NumRegions-1:0] AddrMap = '{{
-    {stringify(rules)}
+    {rules}
   }};
-  localparam logic [NumRegions-1:0][31:0] RegionStart = '{{{stringify(starts)}}};
-  localparam logic [NumRegions-1:0][31:0] RegionEnd = '{{{stringify(ends)}}};
-  localparam logic [NumRegions-1:0][{stringify(target_index_width - 1)}:0] RegionTarget = '{{{stringify(target_indices)}}};
-  localparam logic [NumMasters-1:0][31:0] QosSourceDefaults = '{{{stringify(source_defaults)}}};
-  localparam logic [NumTargets-1:0][31:0] QosTargetDefaults = '{{{stringify(target_defaults)}}};
-  localparam logic [NumTargets-1:0][31:0] QosAgingDefaults = '{{{stringify(aging_defaults)}}};
-  localparam logic [NumMasters-1:0][NumRegions-1:0] BootAclReset = '{{{stringify(boot_acl_defaults)}}};
+  localparam logic [NumRegions-1:0][31:0] RegionStart = '{{{starts}}};
+  localparam logic [NumRegions-1:0][31:0] RegionEnd = '{{{ends}}};
+  localparam logic [NumRegions-1:0][{target_index_width - 1}:0] RegionTarget = '{{{target_indices}}};
+  localparam logic [NumMasters-1:0][31:0] QosSourceDefaults = '{{{source_defaults}}};
+  localparam logic [NumTargets-1:0][31:0] QosTargetDefaults = '{{{target_defaults}}};
+  localparam logic [NumTargets-1:0][31:0] QosAgingDefaults = '{{{aging_defaults}}};
+  localparam logic [NumMasters-1:0][NumRegions-1:0] BootAclReset = '{{{boot_acl_defaults}}};
   localparam logic [NumMasters-1:0] BootMasterMask = {len(masters)}'h{boot_master_mask:x};
   logic [NumMasters-1:0][NumRegions-1:0] acl_mask;
 
   always_comb begin
     acl_mask = '0;
-{stringify(acl)}
+{acl}
   end
 
   if (EnableRuntimeConfig) begin : gen_runtime_config
     ocn_cfg_multiclock_xbar #(
       .NumMasters(NumMasters), .NumTargets(NumTargets), .NumAddrRules(NumRegions),
       .NumRegions(NumRegions), .AddrWidth({address_width}), .DataWidth({data_width}),
-      .MasterIdWidth({stringify(local_id_width)}), .UserWidth(1), .CdcLogDepth({stringify(cdc_log_depth)}),
-      .CdcSyncStages({stringify(cdc_sync_stages)}),
+      .MasterIdWidth({local_id_width}), .UserWidth(1), .CdcLogDepth({cdc_log_depth}),
+      .CdcSyncStages({cdc_sync_stages}),
       .BypassIngressCdc(InputsAlreadyNormalized),
-      .MaxMasterTransactions({stringify(max_master_transactions)}),
-      .MaxTargetTransactions({stringify(max_target_transactions)}),
-      .EnableQos(1'b{stringify(1 if has_value(qos_enabled) else 0)}),
-      .FabricEnableReset(1'b{stringify(1 if has_value(reset_fabric_enable) else 0)}), .AclReset(BootAclReset),
+      .MaxMasterTransactions({max_master_transactions}),
+      .MaxTargetTransactions({max_target_transactions}),
+      .EnableQos(1'b{(1 if has_value(qos_enabled) else 0)}),
+      .FabricEnableReset(1'b{(1 if has_value(reset_fabric_enable) else 0)}), .AclReset(BootAclReset),
       .QuiesceAcl(BootAclReset), .RequiredUngatedMasterMask(BootMasterMask),
       .rule_t(rule_t)
     ) i_fabric (
@@ -219,12 +216,12 @@ module socgen_{name}_fabric_template #(
     ocn_multiclock_xbar #(
       .NumMasters(NumMasters), .NumTargets(NumTargets), .NumAddrRules(NumRegions),
       .NumRegions(NumRegions), .AddrWidth({address_width}), .DataWidth({data_width}),
-      .MasterIdWidth({stringify(local_id_width)}), .UserWidth(1), .CdcLogDepth({stringify(cdc_log_depth)}),
-      .CdcSyncStages({stringify(cdc_sync_stages)}),
+      .MasterIdWidth({local_id_width}), .UserWidth(1), .CdcLogDepth({cdc_log_depth}),
+      .CdcSyncStages({cdc_sync_stages}),
       .BypassIngressCdc(InputsAlreadyNormalized),
-      .MaxMasterTransactions({stringify(max_master_transactions)}),
-      .MaxTargetTransactions({stringify(max_target_transactions)}),
-      .EnableQos(1'b{stringify(1 if has_value(qos_enabled) else 0)}), .rule_t(rule_t)
+      .MaxMasterTransactions({max_master_transactions}),
+      .MaxTargetTransactions({max_target_transactions}),
+      .EnableQos(1'b{(1 if has_value(qos_enabled) else 0)}), .rule_t(rule_t)
     ) i_fabric (
       .master_clk_i, .master_rst_ni, .masters(normalized_masters),
       .fabric_clk_i, .fabric_rst_ni, .targets(normalized_targets),
@@ -262,9 +259,9 @@ module socgen_{name}_fabric_template #(
   end
 
   initial begin
-    if ({stringify(target_id_width)} != {stringify(local_id_width)} + $clog2(NumMasters))
+    if ({target_id_width} != {local_id_width} + $clog2(NumMasters))
       $fatal(1, "generated target ID width does not match xbar source expansion");
-    $display("SOCGEN_GENERIC_FABRIC_TEMPLATE_PASS masters=%0d targets=%0d regions=%0d data={data_width} id={stringify(local_id_width)}/{stringify(target_id_width)}",
+    $display("SOCGEN_GENERIC_FABRIC_TEMPLATE_PASS masters=%0d targets=%0d regions=%0d data={data_width} id={local_id_width}/{target_id_width}",
              NumMasters, NumTargets, NumRegions);
   end
 endmodule
@@ -293,7 +290,7 @@ def smoke(ir):
 if ((qos_max_age == '0) || (qos_promotion_count == '0))
   $fatal(1, "generated QoS aging path was not exercised");
 $display("SOCGEN_GENERATED_QOS_RUNTIME_PASS grants=%0d max_age=%0d promotions=%0d",
-         qos_grant_count[0], qos_max_age[0], {stringify(promotion_sum)});
+         qos_grant_count[0], qos_max_age[0], {promotion_sum});
 """
         )
     else:
@@ -322,11 +319,11 @@ $display("SOCGEN_GENERATED_QOS_RUNTIME_PASS grants=%0d max_age=%0d promotions=%0
                 denied_address = 0
             return chomp(
                 f"""ocn_tb_axi_smoke_master #(
-  .AddrWidth({address_width}), .DataWidth({data_width}), .IdWidth({stringify(local_id_width)}),
+  .AddrWidth({address_width}), .DataWidth({data_width}), .IdWidth({local_id_width}),
   .AllowedAddr({hex(allowed_address)}), .DeniedAddr({hex(denied_address)}),
-  .TestDenied(1'b{stringify(1 if has_value(denied) else 0)}),
-  .Iterations({stringify(iterations)}),
-  .DataValue({data_width}'h{stringify(f"%0{stringify(data_width // 4)}x" % (1359740928 + index,))})
+  .TestDenied(1'b{(1 if has_value(denied) else 0)}),
+  .Iterations({iterations}),
+  .DataValue({data_width}'h{f"%0{data_width // 4}x" % (1359740928 + index,)})
 ) i_master_{index} (
   .clk_i(master_clk[{index}]), .rst_ni(master_rst_n[{index}]),
   .axi(normalized_masters[{index}]), .done_o(master_done[{index}]),
@@ -352,12 +349,12 @@ $display("SOCGEN_GENERATED_QOS_RUNTIME_PASS grants=%0d max_age=%0d promotions=%0
                 ],
             )
         )
-        declarations = f"""logic [{stringify(len(masters) - 1)}:0] master_done;
-logic [{stringify(len(masters) - 1)}:0] master_error;
+        declarations = f"""logic [{len(masters) - 1}:0] master_done;
+logic [{len(masters) - 1}:0] master_error;
 assign master_clk = {{{len(masters)}{{fabric_clk}}}};
 always #5 fabric_clk = ~fabric_clk;
-{stringify(master_instances)}
-{stringify(target_instances)}
+{master_instances}
+{target_instances}
 """
         initial = f"""initial begin
   master_rst_n = '0;
@@ -370,13 +367,13 @@ initial begin
   wait (&master_done);
   repeat (8) @(posedge fabric_clk);
   if (|master_error) $fatal(1, "generic fabric runtime scoreboard failed");
-  {stringify(qos_runtime_check)}
+  {qos_runtime_check}
   $display("SOCGEN_GENERIC_FABRIC_TEMPLATE_ELAB_PASS masters={len(masters)} targets={len(targets)} regions={len(regions)}");
   $display("SOCGEN_GENERIC_FABRIC_TEMPLATE_RUNTIME_PASS masters={len(masters)} targets={len(targets)} regions={len(regions)} acl_recovery=pass");
   $finish;
 end
 initial begin
-  #{stringify(watchdog)};
+  #{watchdog};
   $fatal(1, "generic fabric runtime watchdog expired");
 end
 """
@@ -389,26 +386,26 @@ end
 """
     return f"""// Generated simulation-only elaboration boundary. Do not edit.
 module socgen_{name}_fabric_template_smoke;
-  logic [{stringify(len(masters) - 1)}:0] master_clk;
-  logic [{stringify(len(masters) - 1)}:0] master_rst_n;
+  logic [{len(masters) - 1}:0] master_clk;
+  logic [{len(masters) - 1}:0] master_rst_n;
   logic fabric_clk = 1'b0;
   logic fabric_rst_n;
   logic cfg_awready, cfg_wready, cfg_bvalid, cfg_arready, cfg_rvalid;
   logic [1:0] cfg_bresp, cfg_rresp;
   logic [31:0] cfg_rdata;
   logic fabric_enable, quiesce, cfg_apply, fabric_idle;
-  logic [{stringify(len(masters) - 1)}:0][31:0] master_cfg, decerr_count;
-  logic [{stringify(len(targets) - 1)}:0][31:0] qos_grant_count, qos_max_service_gap, qos_max_age;
-  logic [{stringify(len(masters) - 1)}:0][31:0] qos_promotion_count, qos_budget_blocked_cycles;
+  logic [{len(masters) - 1}:0][31:0] master_cfg, decerr_count;
+  logic [{len(targets) - 1}:0][31:0] qos_grant_count, qos_max_service_gap, qos_max_age;
+  logic [{len(masters) - 1}:0][31:0] qos_promotion_count, qos_budget_blocked_cycles;
   AXI_BUS #(
     .AXI_ADDR_WIDTH({address_width}), .AXI_DATA_WIDTH({data_width}),
-    .AXI_ID_WIDTH({stringify(local_id_width)}), .AXI_USER_WIDTH(1)
-  ) normalized_masters [{stringify(len(masters) - 1)}:0] ();
+    .AXI_ID_WIDTH({local_id_width}), .AXI_USER_WIDTH(1)
+  ) normalized_masters [{len(masters) - 1}:0] ();
   AXI_BUS #(
     .AXI_ADDR_WIDTH({address_width}), .AXI_DATA_WIDTH({data_width}),
-    .AXI_ID_WIDTH({stringify(target_id_width)}), .AXI_USER_WIDTH(1)
-  ) normalized_targets [{stringify(len(targets) - 1)}:0] ();
-  {stringify(declarations)}
+    .AXI_ID_WIDTH({target_id_width}), .AXI_USER_WIDTH(1)
+  ) normalized_targets [{len(targets) - 1}:0] ();
+  {declarations}
 
   socgen_{name}_fabric_template i_template (
     .master_clk_i(master_clk), .master_rst_ni(master_rst_n),
@@ -427,7 +424,7 @@ module socgen_{name}_fabric_template_smoke;
     .qos_budget_blocked_cycles_o(qos_budget_blocked_cycles)
   );
 
-  {stringify(initial)}
+  {initial}
 endmodule
 """
 

@@ -60,18 +60,18 @@ assign {stringify(source.get("ack"))} = {stringify(sink.get("ack"))};
                 )
             req = f"sideband_req_{index}"
             single = f"sideband_single_{index}"
-            declarations.append(f"  logic {stringify(req)}, {stringify(single)};")
+            declarations.append(f"  logic {req}, {single};")
             return chomp(
                 f"""ocn_dma_req_ack_cdc i_sideband_{index}_cdc (
-  .src_clk_i({stringify(clock_resolver(source.get("clock_domain")))}),
-  .src_rst_ni({stringify(reset_resolver(source.get("clock_domain")))}),
+  .src_clk_i({clock_resolver(source.get("clock_domain"))}),
+  .src_rst_ni({reset_resolver(source.get("clock_domain"))}),
   .req_src_i({stringify(source.get("request"))}), .single_src_i({stringify(source.get("single"))}), .ack_src_o({stringify(source.get("ack"))}),
-  .dst_clk_i({stringify(clock_resolver(sink.get("clock_domain")))}),
-  .dst_rst_ni({stringify(reset_resolver(sink.get("clock_domain")))}),
-  .req_dst_o({stringify(req)}), .single_dst_o({stringify(single)}), .ack_dst_i({stringify(sink.get("ack"))})
+  .dst_clk_i({clock_resolver(sink.get("clock_domain"))}),
+  .dst_rst_ni({reset_resolver(sink.get("clock_domain"))}),
+  .req_dst_o({req}), .single_dst_o({single}), .ack_dst_i({stringify(sink.get("ack"))})
 );
-assign {stringify(sink.get("request"))} = {stringify(req)};
-assign {stringify(sink.get("single"))} = {stringify(single)};
+assign {stringify(sink.get("request"))} = {req};
+assign {stringify(sink.get("single"))} = {single};
 """
             )
 
@@ -110,7 +110,7 @@ assign {stringify(sink.get("single"))} = {stringify(single)};
             "instances": instances + sink_defaults + source_defaults,
         }
     except KeyError as error:
-        return fail_emit(f"sideband link is missing {stringify(error.args[0])}")
+        return fail_emit(f"sideband link is missing {error.args[0]}")
 
 
 def clock(domain):

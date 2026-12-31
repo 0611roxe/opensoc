@@ -29,9 +29,9 @@ def emit(
         if any(source > source_count for source in assigned):
             fail_emit("PLIC source assignment exceeds source_count")
         declarations = [
-            f"  logic [{stringify(source_count - 1)}:0] plic_sources, plic_level_edge;",
-            f"  logic [{stringify(target_count - 1)}:0] plic_irq_apb;",
-            f'  (* ASYNC_REG = "TRUE" *) logic [{stringify(target_count - 1)}:0] plic_irq_meta, plic_irq_sync;',
+            f"  logic [{source_count - 1}:0] plic_sources, plic_level_edge;",
+            f"  logic [{target_count - 1}:0] plic_irq_apb;",
+            f'  (* ASYNC_REG = "TRUE" *) logic [{target_count - 1}:0] plic_irq_meta, plic_irq_sync;',
         ]
         synchronizers = []
 
@@ -40,33 +40,29 @@ def emit(
             if entry["source_domain"] != plic_domain:
                 sync = f"{signal}_plic_sync"
                 meta = f"{signal}_plic_meta"
-                declarations.append(
-                    f'  (* ASYNC_REG = "TRUE" *) logic {stringify(meta)}, {stringify(sync)};'
-                )
+                declarations.append(f'  (* ASYNC_REG = "TRUE" *) logic {meta}, {sync};')
                 synchronizers.append(
                     chomp(
-                        f"""always_ff @(posedge {stringify(clock_resolver(plic_domain))} or negedge {stringify(reset_resolver(plic_domain))}) begin
-  if (!{stringify(reset_resolver(plic_domain))}) begin {stringify(meta)} <= 1'b0; {stringify(sync)} <= 1'b0; end
-  else begin {stringify(meta)} <= {signal}; {stringify(sync)} <= {stringify(meta)}; end
+                        f"""always_ff @(posedge {clock_resolver(plic_domain)} or negedge {reset_resolver(plic_domain)}) begin
+  if (!{reset_resolver(plic_domain)}) begin {meta} <= 1'b0; {sync} <= 1'b0; end
+  else begin {meta} <= {signal}; {sync} <= {meta}; end
 end
 """
                     )
                 )
                 signal = sync
             source = entry["sources"][0]
-            return f"    plic_sources[{stringify(source - 1)}] = {signal};"
+            return f"    plic_sources[{source - 1}] = {signal};"
 
         assignments = [render_assignment(entry) for entry in sources]
         target_irq = "plic_irq_apb"
         if plic_domain != fabric_domain:
             target_irq = "plic_irq_source_q"
-            declarations.append(
-                f"  logic [{stringify(target_count - 1)}:0] {stringify(target_irq)};"
-            )
+            declarations.append(f"  logic [{target_count - 1}:0] {target_irq};")
             synchronizers.append(
                 chomp(
-                    f"""always_ff @(posedge {stringify(clock_resolver(plic_domain))} or negedge {stringify(reset_resolver(plic_domain))}) begin
-  if (!{stringify(reset_resolver(plic_domain))}) plic_irq_source_q <= '0;
+                    f"""always_ff @(posedge {clock_resolver(plic_domain)} or negedge {reset_resolver(plic_domain)}) begin
+  if (!{reset_resolver(plic_domain)}) plic_irq_source_q <= '0;
   else plic_irq_source_q <= plic_irq_apb;
 end
 """
@@ -89,8 +85,8 @@ always_ff @(posedge {} or negedge {}) begin
 end
 assign external_irq_o = plic_irq_sync;
 """.format(
-            stringify("\n".join(map(stringify, assignments))),
-            stringify("\n".join(map(stringify, synchronizers))),
+            stringify("\n".join(assignments)),
+            stringify("\n".join(synchronizers)),
             stringify(clock_resolver(fabric_domain)),
             stringify(reset_resolver(fabric_domain)),
             stringify(reset_resolver(fabric_domain)),
@@ -98,7 +94,7 @@ assign external_irq_o = plic_irq_sync;
         )
         return {"declarations": unique(declarations), "logic": logic}
     except KeyError as error:
-        return fail_emit(f"interrupt routing is missing {stringify(error.args[0])}")
+        return fail_emit(f"interrupt routing is missing {error.args[0]}")
 
 
 def clock_signal(domain):

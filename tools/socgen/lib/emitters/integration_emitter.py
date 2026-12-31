@@ -39,7 +39,7 @@ def emit(ir):
             "port_names": list(groups.keys()),
         }
     except KeyError as error:
-        raise Error(f"resolved IR missing {stringify(error.args[0])}")
+        raise Error(f"resolved IR missing {error.args[0]}")
 
 
 def bindings_by_target(ir):
@@ -92,8 +92,8 @@ def target_port_lines(groups, islands):
         else:
             width = max(indices) + 1
         if width == 1 and all(entry.get("fabric_index") is None for entry in entries):
-            return f"    {stringify(modport)} {port}"
-        return f"    {stringify(modport)} {port} [0:{stringify(width - 1)}]"
+            return f"    {modport} {port}"
+        return f"    {modport} {port} [0:{width - 1}]"
 
     return [build_port(port, entries) for (port, entries) in items(groups)]
 
@@ -131,12 +131,12 @@ def integration_shell(ir, slot_count, port_lines):
     else:
         irq_output = "plic_source_o"
     ports = [
-        f"    input logic [{stringify(clock_width - 1)}:0] clock_i",
-        f"    input logic [{stringify(clock_width - 1)}:0] reset_ni",
-        f"    input logic [{stringify(irq_width - 1)}:0] irq_i",
-        f"    output logic [{stringify(irq_width - 1)}:0] {stringify(irq_output)}",
-        f"    output logic [{stringify(clock_width - 1)}:0] provider_clock_o",
-        f"    output logic [{stringify(clock_width - 1)}:0] provider_reset_ni_o",
+        f"    input logic [{clock_width - 1}:0] clock_i",
+        f"    input logic [{clock_width - 1}:0] reset_ni",
+        f"    input logic [{irq_width - 1}:0] irq_i",
+        f"    output logic [{irq_width - 1}:0] {irq_output}",
+        f"    output logic [{clock_width - 1}:0] provider_clock_o",
+        f"    output logic [{clock_width - 1}:0] provider_reset_ni_o",
         *port_lines,
     ]
     return """// Generated provider-adapter shell. Do not edit.
@@ -162,7 +162,7 @@ module socgen_{}_integration_shell(
 endmodule
 """.format(
         stringify(name),
-        stringify(",\n".join(map(stringify, ports))),
+        stringify(",\n".join(ports)),
         stringify(slot_count),
         stringify(irq_count),
         stringify(clock_count),

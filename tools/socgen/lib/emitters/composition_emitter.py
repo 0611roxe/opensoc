@@ -47,7 +47,7 @@ def emit(ir):
             map(
                 stringify,
                 [
-                    f"'{{idx: 32'd{stringify(legacy_target_index[region.get('target')])}, start_addr: {hex(region.get('start'))}, end_addr: {hex(region.get('end'))}}}"
+                    f"'{{idx: 32'd{legacy_target_index[region.get('target')]}, start_addr: {hex(region.get('start'))}, end_addr: {hex(region.get('end'))}}}"
                     for region in reversed(region_data)
                 ],
             )
@@ -62,7 +62,7 @@ def emit(ir):
             map(
                 stringify,
                 [
-                    f"3'd{stringify(legacy_target_index[region.get('target')])}"
+                    f"3'd{legacy_target_index[region.get('target')]}"
                     for region in reversed(region_data)
                 ],
             )
@@ -102,11 +102,11 @@ module socgen_{config_name}_design_top #(
   typedef axi_pkg::xbar_rule_32_t rule_t;
   localparam int unsigned NumRegions = {len(region_data)};
   localparam rule_t [NumRegions-1:0] AddrMap = '{{
-    {stringify(composition_rules)}
+    {composition_rules}
   }};
-  localparam logic [NumRegions-1:0][31:0] RegionStart = '{{{stringify(composition_starts)}}};
-  localparam logic [NumRegions-1:0][31:0] RegionEnd = '{{{stringify(composition_ends)}}};
-  localparam logic [NumRegions-1:0][2:0] RegionTarget = '{{{stringify(composition_targets)}}};
+  localparam logic [NumRegions-1:0][31:0] RegionStart = '{{{composition_starts}}};
+  localparam logic [NumRegions-1:0][31:0] RegionEnd = '{{{composition_ends}}};
+  localparam logic [NumRegions-1:0][2:0] RegionTarget = '{{{composition_targets}}};
   OCN_AHB_LITE #(.ADDR_WIDTH(32), .DATA_WIDTH(32)) ahb_ingress [1:0] ();
   AXI_BUS #(.AXI_ADDR_WIDTH(32), .AXI_DATA_WIDTH(64), .AXI_ID_WIDTH(7), .AXI_USER_WIDTH(1)) target64 [2:0] ();
   AXI_BUS #(.AXI_ADDR_WIDTH(32), .AXI_DATA_WIDTH(32), .AXI_ID_WIDTH(7), .AXI_USER_WIDTH(1)) target32 [1:0] ();
@@ -182,11 +182,11 @@ module socgen_{config_name}_design_top #(
     .ahb_posted_write_outstanding_o
   );
   end else begin : gen_generic_planner
-    `AXI_ASSIGN(normalized_masters[{stringify(composition_master_index["core"])}], core_axi)
+    `AXI_ASSIGN(normalized_masters[{composition_master_index["core"]}], core_axi)
 
     ocn_axi_width_upsizer_32_to_64 #(.IdWidth(5)) i_debug_up (
       .clk_i(debug_clk_i), .rst_ni(debug_rst_ni), .axi32(debug_axi), .axi64(debug64));
-    `AXI_ASSIGN(normalized_masters[{stringify(composition_master_index["debug"])}], debug64)
+    `AXI_ASSIGN(normalized_masters[{composition_master_index["debug"]}], debug64)
 
     ocn_ahb_lite_to_axi_master #(
       .AddrWidth(32), .DataWidth(32), .IdWidth(5), .SourceId(5'd2),
@@ -202,14 +202,14 @@ module socgen_{config_name}_design_top #(
       .posted_write_outstanding_o(ahb_posted_write_outstanding_o[0]));
     ocn_axi_width_upsizer_32_to_64 #(.IdWidth(5)) i_dma_up (
       .clk_i(dma_clk_i), .rst_ni(dma_rst_ni), .axi32(dma32), .axi64(dma64));
-    `AXI_ASSIGN(normalized_masters[{stringify(composition_master_index["dma0"])}], dma64)
+    `AXI_ASSIGN(normalized_masters[{composition_master_index["dma0"]}], dma64)
 
-    assign generic_master_clk[{stringify(composition_master_index["core"])}] = core_clk_i;
-    assign generic_master_clk[{stringify(composition_master_index["debug"])}] = debug_clk_i;
-    assign generic_master_clk[{stringify(composition_master_index["dma0"])}] = dma_clk_i;
-    assign generic_master_rst_n[{stringify(composition_master_index["core"])}] = core_rst_ni;
-    assign generic_master_rst_n[{stringify(composition_master_index["debug"])}] = debug_rst_ni;
-    assign generic_master_rst_n[{stringify(composition_master_index["dma0"])}] = dma_rst_ni;
+    assign generic_master_clk[{composition_master_index["core"]}] = core_clk_i;
+    assign generic_master_clk[{composition_master_index["debug"]}] = debug_clk_i;
+    assign generic_master_clk[{composition_master_index["dma0"]}] = dma_clk_i;
+    assign generic_master_rst_n[{composition_master_index["core"]}] = core_rst_ni;
+    assign generic_master_rst_n[{composition_master_index["debug"]}] = debug_rst_ni;
+    assign generic_master_rst_n[{composition_master_index["dma0"]}] = dma_rst_ni;
     socgen_{config_name}_fabric_template #(.EnableRuntimeConfig(1'b1)) i_fabric (
       .master_clk_i(generic_master_clk), .master_rst_ni(generic_master_rst_n),
       .normalized_masters, .fabric_clk_i, .fabric_rst_ni, .normalized_targets,
@@ -219,13 +219,13 @@ module socgen_{config_name}_design_top #(
       .cfg_rvalid_o, .cfg_rready_i, .fabric_enable_o, .quiesce_o,
       .cfg_apply_pulse_o, .fabric_idle_o, .master_cfg_o(generic_master_cfg),
       .decerr_count_o(generic_decerr_count));
-    assign master_cfg_o[0] = generic_master_cfg[{stringify(composition_master_index["core"])}];
-    assign master_cfg_o[1] = generic_master_cfg[{stringify(composition_master_index["debug"])}];
-    assign master_cfg_o[2] = generic_master_cfg[{stringify(composition_master_index["dma0"])}];
+    assign master_cfg_o[0] = generic_master_cfg[{composition_master_index["core"]}];
+    assign master_cfg_o[1] = generic_master_cfg[{composition_master_index["debug"]}];
+    assign master_cfg_o[2] = generic_master_cfg[{composition_master_index["dma0"]}];
     assign master_cfg_o[3] = '0;
-    assign decerr_count_o[0] = generic_decerr_count[{stringify(composition_master_index["core"])}];
-    assign decerr_count_o[1] = generic_decerr_count[{stringify(composition_master_index["debug"])}];
-    assign decerr_count_o[2] = generic_decerr_count[{stringify(composition_master_index["dma0"])}];
+    assign decerr_count_o[0] = generic_decerr_count[{composition_master_index["core"]}];
+    assign decerr_count_o[1] = generic_decerr_count[{composition_master_index["debug"]}];
+    assign decerr_count_o[2] = generic_decerr_count[{composition_master_index["dma0"]}];
     assign decerr_count_o[3] = '0;
     assign ahb_idle_o[1] = 1'b1;
     assign ahb_protocol_error_count_o[1] = '0;
@@ -236,16 +236,16 @@ module socgen_{config_name}_design_top #(
 
     ocn_axi_burst_limit #(.IdWidth(7), .MaxLen(8'd127), .CutPath(1'b1)) i_dsram_limit (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
-      .axi_in(normalized_targets[{stringify(composition_target_index["dsram"])}]), .axi_out(target_limited64[0]));
+      .axi_in(normalized_targets[{composition_target_index["dsram"]}]), .axi_out(target_limited64[0]));
     `AXI_ASSIGN(target64[0], target_limited64[0])
 
     ocn_axi_ingress_cdc #(.IdWidth(7), .DataWidth(64), .LogDepth(2)) i_sdram_cdc (
-      .src_clk_i(fabric_clk_i), .src_rst_ni(fabric_rst_ni), .src_axi(normalized_targets[{stringify(composition_target_index["sdram"])}]),
+      .src_clk_i(fabric_clk_i), .src_rst_ni(fabric_rst_ni), .src_axi(normalized_targets[{composition_target_index["sdram"]}]),
       .fabric_clk_i(sdram_clk_i), .fabric_rst_ni(sdram_rst_ni), .fabric_axi(target64[1]));
 
     ocn_axi_burst_limit #(.IdWidth(7), .MaxLen(8'd127), .CutPath(1'b1)) i_ahb_limit (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
-      .axi_in(normalized_targets[{stringify(composition_target_index["ahb_window"])}]), .axi_out(target_limited64[1]));
+      .axi_in(normalized_targets[{composition_target_index["ahb_window"]}]), .axi_out(target_limited64[1]));
     ocn_axi_ingress_cdc #(.IdWidth(7), .DataWidth(64), .LogDepth(2)) i_ahb_target_cdc (
       .src_clk_i(fabric_clk_i), .src_rst_ni(fabric_rst_ni), .src_axi(target_limited64[1]),
       .fabric_clk_i(ahb_target_clk_i), .fabric_rst_ni(ahb_target_rst_ni),
@@ -253,14 +253,14 @@ module socgen_{config_name}_design_top #(
 
     ocn_axi_burst_limit #(.IdWidth(7), .MaxLen(8'd127), .CutPath(1'b1)) i_sys_limit (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
-      .axi_in(normalized_targets[{stringify(composition_target_index["apb_sys"])}]), .axi_out(target_limited64[2]));
+      .axi_in(normalized_targets[{composition_target_index["apb_sys"]}]), .axi_out(target_limited64[2]));
     ocn_axi_width_downsizer_64_to_32 #(.IdWidth(7)) i_sys_down (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
       .axi64(target_limited64[2]), .axi32(peripheral32[0]));
 
     ocn_axi_burst_limit #(.IdWidth(7), .MaxLen(8'd127), .CutPath(1'b1)) i_slow_limit (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
-      .axi_in(normalized_targets[{stringify(composition_target_index["apb_slow"])}]), .axi_out(target_limited64[3]));
+      .axi_in(normalized_targets[{composition_target_index["apb_slow"]}]), .axi_out(target_limited64[3]));
     ocn_axi_width_downsizer_64_to_32 #(.IdWidth(7)) i_slow_down (
       .clk_i(fabric_clk_i), .rst_ni(fabric_rst_ni),
       .axi64(target_limited64[3]), .axi32(peripheral32[1]));
@@ -314,4 +314,4 @@ endmodule
             "design_top_name": design_top_name,
         }
     except KeyError as error:
-        raise Error(f"resolved IR missing {stringify(error.args[0])}")
+        raise Error(f"resolved IR missing {error.args[0]}")
