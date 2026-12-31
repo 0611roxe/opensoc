@@ -20,7 +20,15 @@ def planned_backend_ok(backend):
     return stringify(backend) in SUPPORTED_BACKENDS
 
 
-def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runtime_profile=None):
+def plan(
+    *,
+    normalized,
+    adapter_catalog,
+    runtime_iterations,
+    typed_runtime,
+    runtime_profile=None,
+    adapter_plans: capability_planner.AdapterPlans | None = None,
+):
     if runtime_profile is None:
         runtime_profile = {}
     try:
@@ -43,15 +51,28 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
             "clock_domain": fabric_clock_domain,
         }
 
+        # Standalone callers can supply a normalized document without precomputed paths.
+        if adapter_plans is None and adapter_catalog is not None:
+            adapter_plans = capability_planner.plan_endpoints(
+                adapter_catalog,
+                planner_fabric,
+                masters={
+                    m["name"]: endpoint_for(m, m["name"], "ingress", clock_domains) for m in masters
+                },
+                targets={
+                    n: endpoint_for(t, n, "target", clock_domains) for n, t in targets.items()
+                },
+                profile=fabric.get("adapter_profile"),
+            )
+
         def build_master_plan(master, index):
             name = stringify(master["name"])
-            endpoint = endpoint_for(master, name, "ingress", clock_domains)
-            capability_plan = adapter_catalog and plan_ingress(
-                adapter_catalog, endpoint, planner_fabric, fabric
-            )
-            if has_value(capability_plan):
+            capability_plan = adapter_plans.masters[name] if adapter_plans else None
+            if capability_plan is not None:
+                endpoint = capability_plan["endpoint_capabilities"]
                 adapters = capability_plan["chain"]
             else:
+                endpoint = endpoint_for(master, name, "ingress", clock_domains)
                 adapters = legacy_ingress_chain(endpoint, planner_fabric)
             adapters = [adapter for adapter in adapters if adapter != "direct"]
             performance = config["performance_contract"]["masters"][name]
@@ -77,15 +98,13 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
 
         master_plan = [build_master_plan(master, index) for index, master in enumerate(masters)]
 
-        def build_target_plan(pair, index):
-            (name, target) = pair
-            endpoint = endpoint_for(target, name, "target", clock_domains)
-            capability_plan = adapter_catalog and plan_target(
-                adapter_catalog, endpoint, planner_fabric, fabric
-            )
-            if has_value(capability_plan):
+        def build_target_plan(name, target, index):
+            capability_plan = adapter_plans.targets[name] if adapter_plans else None
+            if capability_plan is not None:
+                endpoint = capability_plan["endpoint_capabilities"]
                 adapters = capability_plan["chain"]
             else:
+                endpoint = endpoint_for(target, name, "target", clock_domains)
                 adapters = legacy_target_chain(endpoint, planner_fabric)
             adapters = [adapter for adapter in adapters if adapter != "direct"]
             if fabric.get("diagnostic_bypass_burst_limiter", False) is True:
@@ -127,18 +146,18 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
             }
 
         target_plan = [
-            build_target_plan((name, target), index)
+            build_target_plan(name, target, index)
             for index, (name, target) in enumerate(targets.items())
         ]
-        target_names = list(targets.keys())
-        region_names = [region["name"] for region in regions]
-        master_names = [master["name"] for master in masters]
+        target_indices = {name: index for index, name in enumerate(targets)}
+        region_indices = {region["name"]: index for index, region in enumerate(regions)}
+        master_indices = {master["name"]: index for index, master in enumerate(masters)}
         region_plan = [
             {
                 "id": region["name"],
                 "index": index,
                 "target_id": region["target"],
-                "target_index": index_of(target_names, region["target"]),
+                "target_index": target_indices[region["target"]],
                 "start": "0x%08x" % (integer(region["start"], f"region {region['name']}.start"),),
                 "end": "0x%08x" % (integer(region["end"], f"region {region['name']}.end"),),
                 "access": region["access"],
@@ -148,11 +167,11 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
         planned_paths = [
             {
                 "master_id": path["master"],
-                "master_index": index_of(master_names, path["master"]),
+                "master_index": master_indices[path["master"]],
                 "region_id": path["region"],
-                "region_index": index_of(region_names, path["region"]),
+                "region_index": region_indices[path["region"]],
                 "target_id": path["target"],
-                "target_index": index_of(target_names, path["target"]),
+                "target_index": target_indices[path["target"]],
                 "adapter_chain": path["bridges"],
                 "cdc_present": path["cdc"],
                 "cdc_required": path["cdc_required"],
@@ -190,8 +209,8 @@ def plan(*, normalized, adapter_catalog, runtime_iterations, typed_runtime, runt
             "regions": region_plan,
             "paths": planned_paths,
         }
-    except (KeyError, TypeError, ValueError) as error:
-        raise Error(stringify(error))
+    except (KeyError, TypeError, ValueError, capability_planner.Error) as error:
+        raise Error(str(error)) from error
 
 
 def endpoint_for(raw, name, direction, clock_domains):
@@ -207,24 +226,6 @@ def endpoint_for(raw, name, direction, clock_domains):
         "reset_owner": stringify(domain.get("source", "soc")),
         "force_cdc": raw.get("cdc", False) is True,
     }
-
-
-def plan_ingress(catalog, endpoint, fabric, config_fabric):
-    try:
-        return capability_planner.plan_ingress(
-            catalog, endpoint, fabric, profile=config_fabric.get("adapter_profile")
-        )
-    except capability_planner.Error as error:
-        raise Error(stringify(error))
-
-
-def plan_target(catalog, endpoint, fabric, config_fabric):
-    try:
-        return capability_planner.plan_target(
-            catalog, endpoint, fabric, profile=config_fabric.get("adapter_profile")
-        )
-    except capability_planner.Error as error:
-        raise Error(stringify(error))
 
 
 def endpoint_plan(

@@ -299,12 +299,21 @@ class ValidateStage:
 
 class PlanStage:
     @staticmethod
-    def call(*, model, adapter_catalog, runtime_iterations, typed_runtime, runtime_profile):
+    def call(
+        *,
+        model,
+        adapter_catalog,
+        runtime_iterations,
+        typed_runtime,
+        runtime_profile,
+        adapter_plans=None,
+    ):
         if not isinstance(model, ResolvedModel):
             reject_input("PlanStage requires a ResolvedModel", "SOCGEN-E103")
         plan = topology_planner.plan(
             normalized=model.normalized,
             adapter_catalog=adapter_catalog,
+            adapter_plans=adapter_plans,
             runtime_iterations=runtime_iterations,
             typed_runtime=typed_runtime,
             runtime_profile=runtime_profile,

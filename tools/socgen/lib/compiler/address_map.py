@@ -1,6 +1,8 @@
 """Validate region ranges, APB islands, peripheral windows and interrupt bindings."""
 
-import os
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
 
 import socgen.lib.project.resource_allocator as resource_allocator
 from socgen.lib.compiler.config_values import (
@@ -11,127 +13,160 @@ from socgen.lib.compiler.config_values import (
     name_value,
     relative_path,
 )
+from socgen.lib.compiler.endpoint_resolution import Endpoints
 from socgen.lib.support import (
+    freeze,
     has_value,
     items,
-    lookup,
     read_yaml_file,
-    sliding_windows,
-    sorted_entries,
     stringify,
     unique,
 )
 
 
-def resolve_regions(address_width, config, master_names, target_names, *, root):
-    regions = resource_allocator.array(
-        array_value(config.get("regions"), "regions"), label="regions"
-    )
-    if not regions:
-        fail_config("at least one region is required")
-    region_names = [name_value(entry.get("name"), "region.name") for entry in regions]
-    if len(unique(region_names)) != len(region_names):
-        fail_config("region names must be unique")
-    master_set = set(master_names)
+@dataclass(frozen=True, kw_only=True)
+class Region:
+    name: str
+    target: str
+    start: int
+    end: int
+    access: tuple[str, ...]
+    attributes: dict | None = None
+    implementation: dict | None = None
 
-    def build_region_data(region, index):
-        map_value(region, f"region[{index}]")
-        name = lookup(region_names, index)
-        target = name_value(region.get("target"), f"region {name}.target")
-        if target not in target_names:
-            fail_config(f"region {name} target {stringify(target)} is undefined")
-        start_addr = integer(region.get("start"), f"region {name}.start")
-        end_addr = integer(region.get("end"), f"region {name}.end")
-        if not (start_addr >= 0 and start_addr < end_addr and (end_addr <= 1 << address_width)):
-            fail_config(f"region {name} has invalid range")
-        access = [
-            stringify(element)
-            for element in array_value(region.get("access"), f"region {name}.access")
-        ]
+    @classmethod
+    def parse(cls, entry: dict, endpoints: Endpoints, address_width: int) -> "Region":
+        name = name_value(entry["name"], "region.name")
+        label = f"region {name}"
+        target = name_value(entry.get("target"), f"{label}.target")
+        if target not in endpoints.targets:
+            fail_config(f"{label} target {target} is undefined")
+        start, end = _window(entry, label, address_width)
+        access = tuple(map(stringify, array_value(entry.get("access"), f"{label}.access")))
         if not access:
-            fail_config(f"region {name}.access is empty")
+            fail_config(f"{label}.access is empty")
         for master in access:
-            if master not in master_set:
-                fail_config(f"region {name} refers to unknown master {stringify(master)}")
-        entry = {
-            "name": name,
-            "target": target,
-            "start": start_addr,
-            "end": end_addr,
-            "access": access,
+            if master not in endpoints.masters:
+                fail_config(f"{label} refers to unknown master {master}")
+        attributes = implementation = None
+        if "attributes" in entry:
+            attributes = freeze(map_value(entry["attributes"], f"{label}.attributes"))
+        if "implementation" in entry:
+            value = map_value(entry["implementation"], f"{label}.implementation")
+            implementation = freeze(
+                {
+                    "implemented_size": integer(
+                        value.get("implemented_size"), f"{label}.implemented_size"
+                    ),
+                    "out_of_capacity": stringify(value.get("out_of_capacity", "")),
+                }
+            )
+        return cls(
+            name=name,
+            target=target,
+            start=start,
+            end=end,
+            access=access,
+            attributes=attributes,
+            implementation=implementation,
+        )
+
+    def as_record(self) -> dict:
+        record = {
+            "name": self.name,
+            "target": self.target,
+            "start": self.start,
+            "end": self.end,
+            "access": list(self.access),
         }
-        if "attributes" in region:
-            entry["attributes"] = map_value(region.get("attributes"), f"region {name}.attributes")
-        if "implementation" in region:
-            implementation = map_value(
-                region.get("implementation"), f"region {name}.implementation"
-            )
-            entry["implementation"] = {
-                "implemented_size": integer(
-                    implementation.get("implemented_size"), f"region {name}.implemented_size"
-                ),
-                "out_of_capacity": stringify(implementation.get("out_of_capacity", "")),
-            }
-        return entry
+        if self.attributes is not None:
+            record["attributes"] = self.attributes
+        if self.implementation is not None:
+            record["implementation"] = self.implementation
+        return record
 
-    region_data = [build_region_data(region, index) for index, region in enumerate(regions)]
-    for left, right in sliding_windows(
-        sorted_entries(region_data, key=lambda entry: entry.get("start")), 2
-    ):
-        if left.get("end") > right.get("start"):
-            fail_config(
-                f"regions {stringify(left.get('name'))} and {stringify(right.get('name'))} overlap"
-            )
-    reference_map_path = None
+
+def _window(value: dict, label: str, address_width: int) -> tuple[int, int]:
+    start = integer(value.get("start"), f"{label}.start")
+    end = integer(value.get("end"), f"{label}.end")
+    if not 0 <= start < end <= 1 << address_width:
+        fail_config(f"{label} has invalid range")
+    return start, end
+
+
+@dataclass(frozen=True, kw_only=True)
+class AddressMap:
+    regions: dict[str, Region]
+    reference_map: str | None
+
+    def contains(self, address: int) -> bool:
+        return any(r.start <= address < r.end for r in self.regions.values())
+
+
+def resolve_regions(
+    address_width: int, config: dict, endpoints: Endpoints, *, root: str
+) -> AddressMap:
+    entries = resource_allocator.array(config.get("regions"), label="regions")
+    if not entries:
+        fail_config("at least one region is required")
+    regions = {}
+    for entry in entries:
+        region = Region.parse(entry, endpoints, address_width)
+        regions[region.name] = region
+    # Address ordering is only for overlap checks. Keep the allocated ABI order.
+    for left, right in pairwise(sorted(regions.values(), key=lambda region: region.start)):
+        if left.end > right.start:
+            fail_config(f"regions {left.name} and {right.name} overlap")
+    reference = None
     if "reference_map" in config:
-        reference_map_path = relative_path(config.get("reference_map"))
-        reference_map_file = os.path.join(root, reference_map_path)
-        if not os.path.isfile(reference_map_file):
-            fail_config(f"reference map does not exist: {stringify(reference_map_path)}")
-        reference_map = read_yaml_file(reference_map_file)
-        map_value(reference_map, "reference_map")
-        if integer(reference_map.get("version"), "reference_map.version") != 1:
-            fail_config("reference_map has unsupported version")
-        reference_windows = array_value(reference_map.get("windows"), "reference_map.windows")
+        reference = relative_path(config["reference_map"])
+        _check_reference(root, reference, regions)
+    return AddressMap(regions=freeze(regions), reference_map=reference)
 
-        def build_reference_by_name(window):
-            map_value(window, "reference_map.window")
-            name = name_value(window.get("name"), "reference_map.window.name")
-            return [name, window]
 
-        reference_by_name = dict(build_reference_by_name(window) for window in reference_windows)
-        if len(reference_by_name) != len(reference_windows):
+def _check_reference(root: str, path: str, regions: dict[str, Region]) -> None:
+    source = Path(root) / path
+    if not source.is_file():
+        fail_config(f"reference map does not exist: {path}")
+    reference = map_value(read_yaml_file(source), "reference_map")
+    if integer(reference.get("version"), "reference_map.version") != 1:
+        fail_config("reference_map has unsupported version")
+    windows = {}
+    for item in array_value(reference.get("windows"), "reference_map.windows"):
+        window = map_value(item, "reference_map.window")
+        name = name_value(window.get("name"), "reference_map.window.name")
+        if name in windows:
             fail_config("reference_map has duplicate window names")
-        if sorted(reference_by_name) != sorted_entries(region_names):
-            fail_config("reference_map region set does not match configuration")
-        for region in region_data:
-            window = reference_by_name[region.get("name")]
-            if stringify(window.get("target")) != region.get("target"):
-                fail_config(f"reference_map target mismatch for {stringify(region.get('name'))}")
-            if not (
-                integer(window.get("start"), f"reference_map {stringify(region.get('name'))}.start")
-                == region.get("start")
-                and integer(window.get("end"), f"reference_map {stringify(region.get('name'))}.end")
-                == region.get("end")
-            ):
-                fail_config(f"reference_map range mismatch for {stringify(region.get('name'))}")
-            map_access = sorted(
-                [
-                    stringify(element)
-                    for element in array_value(
-                        window.get("access"),
-                        f"reference_map {stringify(region.get('name'))}.access",
-                    )
-                ]
-            )
-            if map_access != sorted_entries(region.get("access")):
-                fail_config(f"reference_map access mismatch for {stringify(region.get('name'))}")
-    return region_names, region_data, reference_map_path
+        windows[name] = window
+    if windows.keys() != regions.keys():
+        fail_config("reference_map region set does not match configuration")
+    for name, region in regions.items():
+        window = windows[name]
+        if stringify(window.get("target")) != region.target:
+            fail_config(f"reference_map target mismatch for {name}")
+        if (
+            integer(window.get("start"), f"reference_map {name}.start") != region.start
+            or integer(window.get("end"), f"reference_map {name}.end") != region.end
+        ):
+            fail_config(f"reference_map range mismatch for {name}")
+        access = array_value(window.get("access"), f"reference_map {name}.access")
+        if sorted(map(stringify, access)) != sorted(region.access):
+            fail_config(f"reference_map access mismatch for {name}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class PeripheralMap:
+    islands: list[dict]
+    peripherals: list[dict]
+    interrupts: list[dict]
 
 
 def resolve_islands_and_interrupts(
-    address_width, config, known_domains, region_data, region_names, targets
-):
+    address_width: int, config: dict, endpoints: Endpoints, addresses: AddressMap
+) -> PeripheralMap:
+    targets = endpoints.targets
+    known_domains = endpoints.clock_domains
+    regions = addresses.regions
     islands = map_value(config.get("islands", {}), "islands")
 
     def build_island_data(name, island):
@@ -142,7 +177,7 @@ def resolve_islands_and_interrupts(
             fail_config(f"island {name} has unsupported protocol {protocol}")
         if target not in targets:
             fail_config(f"island {name} target {stringify(target)} is undefined")
-        if stringify(lookup(targets, target).get("protocol")) != protocol:
+        if targets[target].protocol != protocol:
             fail_config(f"island {name} protocol mismatch")
         domain = stringify(island.get("clock_domain"))
         if domain not in known_domains:
@@ -150,15 +185,8 @@ def resolve_islands_and_interrupts(
         peripherals = array_value(island.get("peripherals", []), f"island {name}.peripherals")
 
         def build_window(window, window_index):
-            map_value(window, f"island {name}.windows[{stringify(window_index)}]")
-            start_addr = integer(
-                window.get("start"), f"island {name}.windows[{stringify(window_index)}].start"
-            )
-            end_addr = integer(
-                window.get("end"), f"island {name}.windows[{stringify(window_index)}].end"
-            )
-            if not (start_addr >= 0 and start_addr < end_addr and (end_addr <= 1 << address_width)):
-                fail_config(f"island {name}.windows[{stringify(window_index)}] has invalid range")
+            label = f"island {name}.windows[{window_index}]"
+            start_addr, end_addr = _window(map_value(window, label), label, address_width)
             return {"start": start_addr, "end": end_addr}
 
         windows = [
@@ -178,23 +206,25 @@ def resolve_islands_and_interrupts(
 
     island_data = [build_island_data(name, island) for (name, island) in items(islands)]
 
+    by_island = {entry["name"]: entry for entry in island_data}
+
     def build_peripheral_data(peripheral, index):
         map_value(peripheral, f"peripheral[{index}]")
         name = name_value(peripheral.get("name"), "peripheral.name")
         island = name_value(peripheral.get("island"), f"peripheral {name}.island")
-        island_entry = next((entry for entry in island_data if entry.get("name") == island), None)
+        island_entry = by_island.get(island)
         if not has_value(island_entry):
             fail_config(f"peripheral {name} refers to unknown island {stringify(island)}")
-        region = next((entry for entry in region_data if entry.get("name") == name), None)
+        region = regions.get(name)
         if not has_value(region):
             fail_config(f"peripheral {name} must have a matching region")
-        if region.get("target") != island_entry.get("target"):
+        if region.target != island_entry.get("target"):
             fail_config(
                 f"peripheral {name} region target does not match island {stringify(island)}"
             )
         start_addr = integer(peripheral.get("start"), f"peripheral {name}.start")
         end_addr = integer(peripheral.get("end"), f"peripheral {name}.end")
-        if not (start_addr == region.get("start") and end_addr == region.get("end")):
+        if not (start_addr == region.start and end_addr == region.end):
             fail_config(f"peripheral {name} range does not match region")
         irq = integer(peripheral.get("irq", 0), f"peripheral {name}.irq")
         if irq < 0:
@@ -216,14 +246,12 @@ def resolve_islands_and_interrupts(
             )
             if alias_name == name:
                 fail_config(f"peripheral {name} alias must have a distinct name")
-            alias_region = next(
-                (entry for entry in region_data if entry.get("name") == alias_name), None
-            )
+            alias_region = regions.get(alias_name)
             if not has_value(alias_region):
                 fail_config(
                     f"peripheral {name} alias {stringify(alias_name)} must have a matching region"
                 )
-            if alias_region.get("target") != island_entry.get("target"):
+            if alias_region.target != island_entry.get("target"):
                 fail_config(
                     f"peripheral {name} alias {stringify(alias_name)} region target does not match island {stringify(island)}"
                 )
@@ -233,9 +261,7 @@ def resolve_islands_and_interrupts(
             alias_end = integer(
                 alias_entry.get("end"), f"peripheral {name} alias {stringify(alias_name)}.end"
             )
-            if not (
-                alias_start == alias_region.get("start") and alias_end == alias_region.get("end")
-            ):
+            if not (alias_start == alias_region.start and alias_end == alias_region.end):
                 fail_config(
                     f"peripheral {name} alias {stringify(alias_name)} range does not match region"
                 )
@@ -271,28 +297,20 @@ def resolve_islands_and_interrupts(
             array_value(config.get("peripherals", []), "peripherals")
         )
     ]
-    irq_values = [
-        element for element in [entry.get("irq") for entry in peripheral_data] if element != 0
-    ]
-    if len(unique(irq_values)) != len(irq_values):
+    irq_values = [entry["irq"] for entry in peripheral_data if entry["irq"]]
+    if len(set(irq_values)) != len(irq_values):
         fail_config("peripheral IRQ numbers must be unique")
-    peripheral_names = [entry.get("name") for entry in peripheral_data]
-
-    def build_interrupt_data(entry):
-        if entry.get("irq") == 0:
-            return None
-        return {
-            "name": entry.get("name"),
-            "source": entry.get("irq"),
-            "owner": entry.get("name"),
+    peripheral_names = {entry["name"] for entry in peripheral_data}
+    interrupt_data = [
+        {
+            "name": entry["name"],
+            "source": entry["irq"],
+            "owner": entry["name"],
             "clock_domain": None,
             "plic_target": "machine_external",
         }
-
-    interrupt_data = [
-        entry
-        for entry in (build_interrupt_data(entry) for entry in peripheral_data)
-        if entry is not None and entry is not False
+        for entry in peripheral_data
+        if entry["irq"]
     ]
     explicit_interrupts = array_value(config.get("interrupts", []), "interrupts")
     for index, interrupt in enumerate(explicit_interrupts):
@@ -302,7 +320,7 @@ def resolve_islands_and_interrupts(
         if not source > 0:
             fail_config(f"interrupt {name}.source must be positive")
         owner = name_value(interrupt.get("owner"), f"interrupt {name}.owner")
-        if not (owner in region_names or owner in peripheral_names):
+        if not (owner in regions or owner in peripheral_names):
             fail_config(f"interrupt {name} owner {stringify(owner)} is undefined")
         domain = stringify(interrupt.get("clock_domain"))
         if domain not in known_domains:
@@ -332,4 +350,8 @@ def resolve_islands_and_interrupts(
         fail_config("interrupt names must be unique")
     if len(unique(interrupt_sources)) != len(interrupt_sources):
         fail_config("PLIC interrupt source numbers must be unique")
-    return island_data, peripheral_data, interrupt_data
+    return PeripheralMap(
+        islands=freeze(island_data),
+        peripherals=freeze(peripheral_data),
+        interrupts=freeze(interrupt_data),
+    )

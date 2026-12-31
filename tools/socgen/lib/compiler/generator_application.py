@@ -39,6 +39,7 @@ def _plan(inputs: ResolvedInputs) -> compiler.PlanningResult:
         return compiler.PlanStage.call(
             model=inputs.model,
             adapter_catalog=inputs.adapter_catalog,
+            adapter_plans=inputs.adapter_plans,
             runtime_iterations=settings.runtime_iterations,
             typed_runtime=settings.verification.get("typed_runtime", backend == "typed_fabric")
             is True,

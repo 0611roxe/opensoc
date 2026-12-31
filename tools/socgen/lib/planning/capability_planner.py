@@ -1,7 +1,9 @@
 import copy
 import re
+from dataclasses import dataclass
 
 from socgen.lib.support import (
+    freeze,
     has_value,
     inspect_value,
     items,
@@ -72,6 +74,38 @@ def load(path):
         return reject_input(f"adapter catalog does not exist: {stringify(e)}")
     except ValueError as e:
         return reject_input(f"adapter catalog YAML is invalid: {stringify(e)}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class AdapterPlans:
+    """Selected chains and cost decisions before performance stages are inserted."""
+
+    masters: dict[str, dict]
+    targets: dict[str, dict]
+
+
+def plan_endpoints(
+    catalog: dict,
+    fabric: dict,
+    *,
+    masters: dict[str, dict],
+    targets: dict[str, dict],
+    profile: str | None = None,
+) -> AdapterPlans:
+    return AdapterPlans(
+        masters=freeze(
+            {
+                name: plan_ingress(catalog, port, fabric, profile=profile)
+                for name, port in masters.items()
+            }
+        ),
+        targets=freeze(
+            {
+                name: plan_target(catalog, port, fabric, profile=profile)
+                for name, port in targets.items()
+            }
+        ),
+    )
 
 
 def plan_ingress(catalog, endpoint, fabric, *, profile=None):

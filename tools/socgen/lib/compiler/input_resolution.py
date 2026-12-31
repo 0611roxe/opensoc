@@ -10,6 +10,7 @@ import socgen.lib.contracts.cfg_abi as cfg_abi_module
 import socgen.lib.planning.capability_planner as capability_planner
 from socgen.lib.catalog import provider_resolver
 from socgen.lib.compiler.address_map import (
+    AddressMap,
     resolve_islands_and_interrupts,
     resolve_regions,
 )
@@ -35,7 +36,6 @@ from socgen.lib.compiler.manifest_loader import (
 from socgen.lib.compiler.schema_validator import FABRIC_BACKENDS
 from socgen.lib.contracts import verification_settings
 from socgen.lib.support import (
-    difference,
     dig,
     filtered,
     has_value,
@@ -52,6 +52,7 @@ class ResolvedInputs:
     model: compiler.ResolvedModel
     settings: verification_settings.Settings
     adapter_catalog: dict | None
+    adapter_plans: capability_planner.AdapterPlans | None
     manifests: list[dict]
     integration_profiles: list[dict]
     source_digests: dict[str, str]
@@ -89,35 +90,26 @@ def _adapter_catalog(config, root):
 
 
 def _manifests(config, backend, root):
-    paths = array_value(config["ip_manifests"], "ip_manifests")
+    paths = array_value(config.get("ip_manifests"), "ip_manifests")
     if backend in FABRIC_BACKENDS:
         builtin = "soc/ip/cdc_por.yaml"
         paths = [builtin, *(path for path in paths if path != builtin)]
     return load_ip_manifests(root, paths)
 
 
-def validate_software(backend, config, region_data):
+def validate_software(backend: str, config: dict, addresses: AddressMap) -> tuple[dict, list[str]]:
     software = map_value(config["software"], "software")
-    software_paths = [
+    image_base = integer(software.get("image_base"), "software.image_base")
+    if not addresses.contains(image_base):
+        fail_config(f"software.image_base 0x{image_base:08x} is not contained in a region")
+    if backend == "topology_only" and software.keys() == {"image_base"}:
+        return software, []
+    paths = [
         software.get("linker"),
         software.get("startup"),
         *array_value(software.get("sources", []), "software.sources"),
     ]
-    if backend == "topology_only" and (not difference(list(software.keys()), ["image_base"])):
-        software_paths = []
-    software_paths = [relative_path(path) for path in software_paths]
-    image_base = integer(software["image_base"], "software.image_base")
-    image_region = next(
-        (
-            entry
-            for entry in region_data
-            if image_base >= entry.get("start") and image_base < entry.get("end")
-        ),
-        None,
-    )
-    if not has_value(image_region):
-        fail_config("software.image_base 0x%08x is not contained in a region" % (image_base,))
-    return software, software_paths
+    return software, [relative_path(path) for path in paths]
 
 
 def _normalized_manifest(manifest: dict, providers: dict[str, TargetProvider]) -> dict:
@@ -178,7 +170,6 @@ def resolve(
     endpoints = resolve_endpoints(config, fabric, backend)
     clock_domains = endpoints.clock_domains
     masters, targets = endpoints.master_records, endpoints.target_records
-    master_names, target_names = list(endpoints.masters), list(endpoints.targets)
     provider_modes = provider_resolver.modes(config)
     providers = (
         bind_target_providers(endpoints.targets, ip_manifests, provider_modes, backend)
@@ -191,41 +182,19 @@ def resolve(
         modes=provider_modes,
         address_width=fabric.address_width,
     )
-    region_names, region_data, reference_map_path = resolve_regions(
-        fabric.address_width, config, master_names, target_names, root=root
-    )
-    bridge_data, path_data, path_planning = plan_paths(
-        adapter_catalog,
-        config,
-        fabric,
-        master_names,
-        masters,
-        region_data,
-        target_names,
-        targets,
-    )
-    island_data, peripheral_data, interrupt_data = resolve_islands_and_interrupts(
-        fabric.address_width, config, clock_domains, region_data, region_names, targets
-    )
-    validate_backend(
-        adapter_catalog,
-        backend,
-        fabric,
-        master_names,
-        masters,
-        region_data,
-        target_names,
-        targets,
-    )
+    addresses = resolve_regions(fabric.address_width, config, endpoints, root=root)
+    routes = plan_paths(config, fabric, endpoints, addresses, adapter_catalog)
+    peripherals = resolve_islands_and_interrupts(fabric.address_width, config, endpoints, addresses)
+    validate_backend(backend, fabric, endpoints, addresses, adapter_catalog)
     integration_profiles, resolved_integration_profiles = select_integration_profiles(
         clock_domains,
-        interrupt_data,
+        peripherals.interrupts,
         ip_manifests,
         endpoints.targets,
         root=root,
         resolve=compiler_input.request.resolve_profile,
     )
-    software, software_paths = validate_software(backend, config, region_data)
+    software, software_paths = validate_software(backend, config, addresses)
     filelists = map_value(config.get("filelists", {}), "filelists")
     integration_sources = [
         relative_path(path)
@@ -268,7 +237,7 @@ def resolve(
         provider_modes=source_inventory_modes,
         configuration_inputs=configuration_inputs,
         generator_components=components,
-        reference_map=reference_map_path,
+        reference_map=addresses.reference_map,
         adapter_catalog=adapter_catalog_path,
         source_overrides=source_overrides,
         extra_sources=[
@@ -288,7 +257,7 @@ def resolve(
         "adapter_catalog": adapter_catalog_path,
         "provider_modes": provider_modes,
         "master_implementations": master_implementations,
-        "path_planning": path_planning,
+        "path_planning": routes.mode,
         "project_resolution": stringify_keys(config.get("project_resolution", {})),
         "features": {
             "cdc": {
@@ -310,12 +279,12 @@ def resolve(
         "fabric": config["fabric"],
         "masters": masters,
         "targets": targets,
-        "bridges": bridge_data,
-        "regions": region_data,
-        "paths": path_data,
-        "islands": island_data,
-        "peripherals": peripheral_data,
-        "interrupts": interrupt_data,
+        "bridges": routes.bridges,
+        "regions": [region.as_record() for region in addresses.regions.values()],
+        "paths": routes.paths,
+        "islands": peripherals.islands,
+        "peripherals": peripherals.peripherals,
+        "interrupts": peripherals.interrupts,
         "clock_domains": clock_domains,
         "ip_manifests": [_normalized_manifest(manifest, providers) for manifest in ip_manifests],
         "software": software,
@@ -333,14 +302,15 @@ def resolve(
         "filelists": {"integration": integration_sources},
     }
     normalized["integration_profile_resolution"] = resolved_integration_profiles
-    if has_value(reference_map_path):
-        normalized["reference_map"] = reference_map_path
+    if has_value(addresses.reference_map):
+        normalized["reference_map"] = addresses.reference_map
     resolved_model = compiler.ResolveStage.call(normalized, input_=compiler_input)
 
     return ResolvedInputs(
         model=resolved_model,
         settings=settings,
         adapter_catalog=adapter_catalog,
+        adapter_plans=routes.adapters,
         manifests=ip_manifests,
         integration_profiles=integration_profiles,
         source_digests=source_inventory["digests"],

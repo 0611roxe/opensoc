@@ -94,6 +94,14 @@ class Fabric:
             fail_config("fabric.target_id_width must be >= local_id_width")
         return cls(**widths, clock_domain=stringify(fabric.get("clock_domain", "fabric")))
 
+    def planner_input(self) -> dict:
+        return {
+            "data_width": self.data_width,
+            "local_id_width": self.local_id_width,
+            "target_id_width": self.target_id_width,
+            "clock_domain": self.clock_domain,
+        }
+
     def validate_target_id(self, backend: str, master_count: int):
         # The fabric prefixes the local AXI ID with the originating master index.
         required = self.local_id_width + (master_count - 1).bit_length()
