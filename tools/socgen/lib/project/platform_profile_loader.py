@@ -8,7 +8,6 @@ from socgen.lib.support import (
     difference,
     freeze,
     glob_paths,
-    grep,
     items,
     lookup,
     match_pattern,
@@ -148,10 +147,11 @@ def validate_profile(profile, schema, path):
     identifier_array(constraints.get("controller_protocols"), "controller_protocols")
     if constraints.get("console_interrupt_route") not in schema["interrupt_routes"]:
         fail_profile("console interrupt route is unsupported", label)
-    for key in grep(CONSTRAINT_KEYS, re.compile("^require_")):
+    flags = [key for key in CONSTRAINT_KEYS if key.startswith("require_")]
+    for key in flags:
         if not isinstance(lookup(constraints, key), bool):
             fail_profile(f"{key} must be boolean", label)
-    return grep(CONSTRAINT_KEYS, re.compile("^require_"))
+    return flags
 
 
 def load_yaml(path, label):

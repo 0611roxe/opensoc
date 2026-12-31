@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 
-def stringify(value):
+def stringify(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -30,7 +30,7 @@ def stringify_keys(value):
     return value
 
 
-def has_value(value):
+def has_value(value: object) -> bool:
     """A zero index or an empty mapping is a valid explicit selection."""
     return value is not None and value is not False
 
@@ -43,7 +43,7 @@ def inspect_value(value):
     return stringify(value)
 
 
-def parse_int(value, base=10):
+def parse_int(value: object, base: int = 10) -> int:
     if type(value) is int:
         return value
     if not isinstance(value, str):
@@ -80,12 +80,6 @@ def lookup(container, key):
         return None
 
 
-def required(mapping, key, missing):
-    if key in mapping:
-        return mapping[key]
-    return missing()
-
-
 def dig(container, *path):
     for part in path:
         if container is None:
@@ -98,12 +92,6 @@ def difference(lhs, rhs):
     if isinstance(lhs, list):
         return [x for x in lhs if x not in rhs]
     return lhs - rhs
-
-
-def union(lhs, rhs):
-    if isinstance(lhs, list):
-        return unique(lhs + rhs)
-    return lhs | rhs
 
 
 def intersection(lhs, rhs):
@@ -123,14 +111,6 @@ def filtered(data, test):
 
 def flat_map_values(groups):
     return [v for group in groups for v in (group if isinstance(group, (list, tuple)) else [group])]
-
-
-def flatten(data):
-    return flat_map_values(flatten(v) if isinstance(v, list) else v for v in data)
-
-
-def sliding_windows(data, n):
-    return (data[i : i + n] for i in range(len(data) - n + 1))
 
 
 def group_by(data, key):
@@ -157,29 +137,8 @@ def delete(data, key):
         data.remove(key)
 
 
-def index_of(data, val):
-    try:
-        return data.index(val)
-    except ValueError:
-        return None
-
-
-def match_pattern(value, pattern):
-    return find_match(value, pattern) is not None
-
-
-def find_match(value, pattern):
-    if isinstance(value, re.Pattern):
-        return value.search(pattern)
-    return re.search(pattern, value)
-
-
-def scan(value, pattern):
-    return re.findall(pattern, value)
-
-
-def grep(values, pattern):
-    return [v for v in values if match_pattern(v, pattern)]
+def match_pattern(value: str, pattern: str | re.Pattern) -> bool:
+    return re.search(pattern, value) is not None
 
 
 def replace_text(value, pattern, repl, count=0):
@@ -188,7 +147,7 @@ def replace_text(value, pattern, repl, count=0):
     return pattern.sub(repl, value, count=count)
 
 
-def chomp(value):
+def chomp(value: str) -> str:
     return value.removesuffix("\n").removesuffix("\r")
 
 
@@ -196,10 +155,6 @@ def split_text(value, sep=None, limit=0):
     if isinstance(sep, re.Pattern):
         return sep.split(value, max(0, limit - 1))
     return value.split(sep, limit - 1)
-
-
-def translate(value, src, dst):
-    return value.translate(str.maketrans(src, dst * len(src) if len(dst) == 1 else dst))
 
 
 def absolute_path(path, base=None):
@@ -219,11 +174,11 @@ def glob_paths(pattern, base=None):
     return sorted(glob.glob(pattern, root_dir=base, recursive=True))
 
 
-def content_hash(value):
+def content_hash(value: str | bytes) -> str:
     return hashlib.sha256(value.encode() if isinstance(value, str) else value).hexdigest()
 
 
-def file_hash(path):
+def file_hash(path: str | Path) -> str:
     return content_hash(Path(path).read_bytes())
 
 
@@ -253,7 +208,7 @@ class FrozenList(list):
         return list(self)
 
 
-def is_frozen(value):
+def is_frozen(value: object) -> bool:
     if isinstance(value, (FrozenList, FrozenMap)):
         return True
     params = getattr(type(value), "__dataclass_params__", None)
@@ -299,7 +254,7 @@ def read_yaml_file(path: str | Path):
     return read_yaml_text(Path(path).read_text(), source=path)
 
 
-def yaml_text(data):
+def yaml_text(data) -> str:
     return yaml.safe_dump(
         copy.deepcopy(data), sort_keys=False, allow_unicode=True, width=10000, explicit_start=True
     )
@@ -313,7 +268,7 @@ def pretty_json(value):
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
-def csv_text(rows, sep=","):
+def csv_text(rows, sep: str = ",") -> str:
     """Quote explicit empty strings while leaving missing cells blank."""
     buf = io.StringIO()
     for row in rows:

@@ -24,7 +24,6 @@ from socgen.lib.support import (
     intersection,
     items,
     lookup,
-    scan,
     stringify,
     unique,
 )
@@ -280,7 +279,7 @@ def parse_master(repo_root, path, name, manifest):
         pattern = re.compile(
             f"\\bmodule\\s+(?:automatic\\s+)?{stringify(re.escape(module_name))}\\b"
         )
-        count = sum(len(scan(text, pattern)) for text in list(module_text.values()))
+        count = sum(len(pattern.findall(text)) for text in module_text.values())
         if count != 1:
             fail_config(
                 f"IP manifest {name} {field} {module_name} must be defined exactly once, found {count}"

@@ -4,7 +4,6 @@ import argparse
 import copy
 import os
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
 import socgen.lib.artifacts.publish as publish
 import socgen.lib.artifacts.software_dependencies as software_dependencies
@@ -33,7 +32,6 @@ from socgen.lib.support import (
     split_text,
     stringify,
     stringify_keys,
-    translate,
     unique,
     yaml_text,
 )
@@ -210,7 +208,7 @@ class LoadStage:
 
     @staticmethod
     def relative_source(path, root):
-        relative = translate(stringify(os.path.relpath(Path(path), Path(root))), "\\", "/")
+        relative = os.path.relpath(path, root).replace("\\", "/")
         if relative == ".." or relative.startswith("../"):
             reject_input(f"configuration source escapes repository: {path}", "SOCGEN-E102")
         if not relative or relative.startswith("/") or ".." in split_text(relative, "/"):

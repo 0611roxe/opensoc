@@ -1,5 +1,3 @@
-import functools
-
 from socgen.lib.support import (
     flat_map_values,
     has_value,
@@ -8,7 +6,6 @@ from socgen.lib.support import (
     parse_int,
     sorted_entries,
     stringify,
-    union,
 )
 
 
@@ -91,14 +88,12 @@ def package_file(name, schema, fabric, masters, targets, regions, interrupts, cl
     hex = build_hex
     target_index = {entry["name"]: entry["index"] for entry in targets}
 
-    def build_master_acl(master):
-
-        def build_mask(mask, index):
-            return union(mask, 1 << index)
-
-        return functools.reduce(build_mask, master["accessible_region_indices"], 0)
-
-    master_acl = [build_master_acl(master) for master in masters]
+    master_acl = []
+    for master in masters:
+        mask = 0
+        for index in master["accessible_region_indices"]:
+            mask |= 1 << index
+        master_acl.append(mask)
     if not interrupts:
         irq_sources = [0]
     else:

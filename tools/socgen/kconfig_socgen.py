@@ -30,21 +30,8 @@ import kconfiglib
 
 DEFCONFIGS = ("project",)
 PROJECT_TOOL_INPUTS = (
-    tuple(
-        ROOT / "tools" / "socgen" / name
-        for name in (
-            "socgen.py",
-            "lib/cli/project.py",
-            "lib/cli/project_reports.py",
-            "lib/cli/project_publication.py",
-            "lib/compiler/config_loader.py",
-            "lib/support.py",
-            "lib/catalog/catalog_loader.py",
-            "lib/catalog/source_bundle_loader.py",
-            "lib/catalog/core_catalog_loader.py",
-        )
-    )
-    + tuple(sorted((ROOT / "tools" / "socgen" / "lib" / "project").glob("*.py")))
+    (SOCGEN,)
+    + tuple(sorted((SOCGEN.parent / "lib").rglob("*.py")))
     + (
         ROOT / "soc" / "project_schema.yaml",
         ROOT / "soc" / "source_bundles.yaml",

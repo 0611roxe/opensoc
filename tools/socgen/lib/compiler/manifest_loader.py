@@ -15,7 +15,6 @@ from socgen.lib.compiler.master_manifest import parse_master
 from socgen.lib.compiler.profile_manifest import parse_profile
 from socgen.lib.compiler.target_manifest import provider_classes, target_bindings
 from socgen.lib.support import (
-    flatten,
     read_yaml_file,
     stringify,
     unique,
@@ -86,7 +85,7 @@ def _rtl_sources(repo_root, name, manifest):
             )
         )
     ]
-    source_paths = unique(source_paths + flatten(source_filelists))
+    source_paths = unique(source_paths + [path for group in source_filelists for path in group])
     for source in source_paths:
         if not os.path.isfile(os.path.join(repo_root, source)):
             fail_config(f"IP manifest {name} source does not exist: {stringify(source)}")

@@ -5,13 +5,8 @@ from pathlib import Path
 
 from socgen.lib.support import (
     absolute_path,
-    flatten,
-    grep,
     has_value,
-    lookup,
-    scan,
     stringify,
-    unique,
 )
 from socgen.tests.helpers import make_directory, run_command, temporary
 
@@ -24,10 +19,9 @@ class TestMakeCommands(unittest.TestCase):
 
         def check_make(*args, failure=None):
             env = dict.fromkeys(
-                grep(
-                    list(os.environ.keys()),
-                    re.compile("\\A(?:SOCGEN_|MAKEFLAGS|MAKEOVERRIDES|MFLAGS)"),
-                )
+                key
+                for key in os.environ
+                if key.startswith("SOCGEN_") or key in ("MAKEFLAGS", "MAKEOVERRIDES", "MFLAGS")
             )
             (text, status) = run_command(env, "make", "--no-print-directory", *args, chdir=ROOT)
             if has_value(failure):
@@ -65,10 +59,8 @@ class TestMakeCommands(unittest.TestCase):
                 "SOCGEN_SYNTH_OUT",
                 "SOCGEN_ALLOCATION_LOCK",
             ]:
-                values_ = [
-                    lookup(flatten(scan(text, re.compile(f"{field}=(\\S+)"))), -1) for text in paths
-                ]
-                if None in values_ or len(unique(values_)) != len(paths):
+                matches = [re.findall(rf"{field}=(\S+)", text) for text in paths]
+                if not all(matches) or len({values[-1] for values in matches}) != len(paths):
                     self.fail(f"colliding defaults for {field}")
             check_make(*options, "soc-validate")
             if os.path.exists(out) or os.path.exists(work):

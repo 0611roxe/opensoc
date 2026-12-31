@@ -1,7 +1,6 @@
 import socgen.lib.planning.capability_planner as capability_planner
 from socgen.lib.support import (
     has_value,
-    index_of,
     lookup,
     parse_int,
     stringify,
@@ -123,11 +122,11 @@ def plan(
             post_limiter_stages = ["axi_register_slice"] * performance[
                 "post_limiter_register_slices"
             ]
-            limiter_index = index_of(adapters, "axi_burst_limiter")
-            if has_value(limiter_index):
-                post_limiter_insertion = limiter_index + 1
-            else:
-                post_limiter_insertion = insertion
+            post_limiter_insertion = (
+                adapters.index("axi_burst_limiter") + 1
+                if "axi_burst_limiter" in adapters
+                else insertion
+            )
             adapters[post_limiter_insertion:post_limiter_insertion] = post_limiter_stages
             if not adapters:
                 adapters = ["direct"]

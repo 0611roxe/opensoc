@@ -4,7 +4,6 @@ from socgen.lib.support import (
     has_value,
     lookup,
     stringify,
-    union,
 )
 
 
@@ -64,7 +63,7 @@ def template(ir):
 
     def build_source_default(master):
         config = qos["masters"][master["name"]]
-        value = union(config["priority"] << 1, 0 if has_value(config["admission_enable"]) else 1)
+        value = (config["priority"] << 1) | int(not config["admission_enable"])
         return "32'h%08x" % (value,)
 
     source_defaults = ", ".join(
@@ -73,7 +72,7 @@ def template(ir):
 
     def build_target_default(target):
         config = qos["targets"][target["name"]]
-        value = union(1 << 31 if has_value(config["enabled"]) else 0, config["grant_quantum"])
+        value = (int(config["enabled"]) << 31) | config["grant_quantum"]
         return "32'h%08x" % (value,)
 
     target_defaults = ", ".join(
@@ -83,9 +82,11 @@ def template(ir):
     def build_aging_default(target):
         config = qos["targets"][target["name"]]
         thresholds = config["aging_thresholds"]
-        value = union(
-            union(union(config["max_promotions"] << 30, thresholds[2] << 20), thresholds[1] << 10),
-            thresholds[0],
+        value = (
+            (config["max_promotions"] << 30)
+            | (thresholds[2] << 20)
+            | (thresholds[1] << 10)
+            | thresholds[0]
         )
         return "32'h%08x" % (value,)
 

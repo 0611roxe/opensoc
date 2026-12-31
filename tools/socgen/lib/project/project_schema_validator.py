@@ -6,7 +6,6 @@ from socgen.lib.support import (
     difference,
     dig,
     filtered,
-    find_match,
     flat_map_values,
     has_value,
     intersection,
@@ -959,10 +958,10 @@ def address_request(value, label):
     text = stringify(value)
     if text in ["auto", "locked_auto"]:
         return {"mode": text}
-    match = find_match(text, re.compile("\\A(fixed|preferred):(0[xX][0-9a-fA-F]+|[0-9]+)\\Z"))
-    if not has_value(match):
+    match = re.fullmatch(r"(fixed|preferred):(0[xX][0-9a-fA-F]+|[0-9]+)", text)
+    if match is None:
         reject_input(f"{label} must be auto, locked_auto, fixed:ADDRESS or preferred:ADDRESS")
-    return {"mode": lookup(match, 1), "value": integer(lookup(match, 2), label)}
+    return {"mode": match[1], "value": integer(match[2], label)}
 
 
 def irq_request(value, label):
@@ -971,10 +970,10 @@ def irq_request(value, label):
     text = stringify(value)
     if text in ["auto", "none"]:
         return {"mode": text}
-    match = find_match(text, re.compile("\\Afixed:([1-9][0-9]*|0[xX][0-9a-fA-F]+)\\Z"))
-    if not has_value(match):
+    match = re.fullmatch(r"fixed:([1-9][0-9]*|0[xX][0-9a-fA-F]+)", text)
+    if match is None:
         reject_input(f"{label} must be auto, none or fixed:SOURCE")
-    source = integer(lookup(match, 1), label)
+    source = integer(match[1], label)
     if not source > 0:
         reject_input(f"{label} source must be positive")
     return {"mode": "fixed", "value": source}
@@ -1035,9 +1034,9 @@ def nonempty_string(value, label):
 def size(value, label):
     if type(value) is int and value > 0:
         return value
-    match = find_match(stringify(value), re.compile("\\A([1-9][0-9]*)(KiB|MiB|GiB)\\Z"))
-    if has_value(match):
-        return int(lookup(match, 1) or 0) * SIZE_SUFFIXES[lookup(match, 2)]
+    match = re.fullmatch(r"([1-9][0-9]*)(KiB|MiB|GiB)", stringify(value))
+    if match is not None:
+        return int(match[1]) * SIZE_SUFFIXES[match[2]]
     parsed = integer(value, label)
     if not parsed > 0:
         reject_input(f"{label} must be positive")

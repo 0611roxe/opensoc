@@ -1,5 +1,4 @@
 import os
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -7,7 +6,6 @@ from pathlib import Path
 from socgen.lib.support import (
     absolute_path,
     difference,
-    grep,
     lookup,
     read_yaml_file,
     realpath,
@@ -180,9 +178,8 @@ class TestBuiltinFabric(unittest.TestCase):
             for file in ["design.f", "verilator.f", "vivado.f"]:
                 paths = [
                     realpath(p, out)
-                    for p in grep(
-                        Path(os.path.join(out, file)).read_text().splitlines(), re.compile("\\.sv$")
-                    )
+                    for p in Path(out, file).read_text().splitlines()
+                    if p.endswith(".sv")
                 ]
                 if unique(paths) != paths:
                     self.fail(f"duplicate RTL in {file}")

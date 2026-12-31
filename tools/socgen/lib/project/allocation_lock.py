@@ -1,7 +1,6 @@
 """Record stable hardware indices, assignments and configuration fingerprints."""
 
 import os
-from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
@@ -15,9 +14,7 @@ from socgen.lib.support import (
     lookup,
     read_yaml_file,
     sorted_entries,
-    stringify,
     subset,
-    translate,
     unique,
     yaml_text,
 )
@@ -44,7 +41,7 @@ def load_yaml(path, label):
 
 
 def relative(root, path):
-    return translate(stringify(os.path.relpath(Path(path), Path(root))), "\\", "/")
+    return os.path.relpath(path, root).replace("\\", "/")
 
 
 def reject_input(message, *, code="SOCGEN-E424"):

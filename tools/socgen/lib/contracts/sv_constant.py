@@ -1,6 +1,6 @@
 import re
 
-from socgen.lib.support import find_match, has_value, match_pattern, stringify
+from socgen.lib.support import match_pattern, stringify
 
 
 def normalize(value):
@@ -13,10 +13,8 @@ def normalize(value):
     if isinstance(value, str):
         if match_pattern(value, re.compile("\\A(?:-?\\d+|'[01xXzZ])\\Z")):
             return value
-        literal = find_match(
-            value, re.compile("\\A[1-9]\\d*'[sS]?([bodhBODH])([0-9a-fA-F_xXzZ?]+)\\Z")
-        )
-        if has_value(literal):
+        literal = re.fullmatch(r"[1-9]\d*'[sS]?([bodhBODH])([0-9a-fA-F_xXzZ?]+)", value)
+        if literal is not None:
             digits = literal[2].replace("_", "")
             pattern = {
                 "b": re.compile("\\A[01xXzZ?]+\\Z"),

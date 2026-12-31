@@ -2,7 +2,7 @@ import re
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.providers.masters.fragment import Fragment
-from socgen.lib.support import match_pattern, required, stringify
+from socgen.lib.support import match_pattern, stringify
 
 
 class Registry:
@@ -18,15 +18,10 @@ class Registry:
 
     def emit(self, binding, instance, context):
         try:
-
-            def render_adapter():
-                return self.fail_adapter(
-                    f"unknown master adapter {stringify(binding.get('adapter'))} ABI {stringify(binding.get('abi'))}"
-                )
-
-            adapter = required(
-                self.adapters, self.key(binding["adapter"], binding["abi"]), render_adapter
-            )
+            name, abi = binding["adapter"], binding["abi"]
+            adapter = self.adapters.get(self.key(name, abi))
+            if adapter is None:
+                self.fail_adapter(f"unknown master adapter {name} ABI {abi}")
             adapter.validate(instance, context)
             fragment = adapter.emit(instance, context)
             if not isinstance(fragment, Fragment):
@@ -45,7 +40,7 @@ class Registry:
             self.fail_adapter("master adapter name is invalid")
         if not (type(abi) is int and abi > 0):
             self.fail_adapter("master adapter ABI is invalid")
-        return f"{name}@{stringify(abi)}"
+        return f"{name}@{abi}"
 
     def fail_adapter(self, message):
         raise diagnostics.Error(

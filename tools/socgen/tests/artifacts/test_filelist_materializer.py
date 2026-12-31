@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 import socgen.lib.artifacts.filelist_materializer as filelist_materializer
-from socgen.lib.support import chomp, scan
+from socgen.lib.support import chomp
 from socgen.tests.helpers import temporary
 
 
@@ -24,7 +24,7 @@ class TestFilelistMaterializer(unittest.TestCase):
                 self.fail("filelist define changed")
             if os.path.join(dir, "unit.sv") not in a:
                 self.fail("filelist source is not absolute")
-            if len(scan(a, os.path.join(dir, "include"))) != 2:
+            if a.count(os.path.join(dir, "include")) != 2:
                 self.fail("filelist include is not absolute")
             try:
                 filelist_materializer.materialize("missing.sv\n", base_dir=dir)

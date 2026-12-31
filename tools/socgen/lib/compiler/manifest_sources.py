@@ -17,7 +17,6 @@ from socgen.lib.support import (
     realpath,
     split_text,
     stringify,
-    translate,
     unique,
 )
 
@@ -87,7 +86,7 @@ def profile_filelist_sources(root_path, filelist, filelist_root, label):
         candidate = stringify(
             os.path.relpath(Path(os.path.join(base_real, relative_entry)), Path(root_real))
         )
-        candidate = translate(candidate, "\\", "/")
+        candidate = candidate.replace("\\", "/")
         profile_path(candidate, f"{label} filelist entry")
         profile_realpath(root_real, candidate, f"{label} filelist entry")
         return candidate

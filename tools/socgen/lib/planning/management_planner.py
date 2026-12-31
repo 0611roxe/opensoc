@@ -1,12 +1,6 @@
-import functools
-
 from socgen.lib.support import (
-    has_value,
-    index_of,
-    lookup,
     parse_int,
     stringify,
-    union,
     unique,
 )
 
@@ -15,14 +9,16 @@ class Error(Exception):
     pass
 
 
-def plan(canonical):
+def plan(canonical: dict) -> dict:
     try:
         features = mapping(canonical.get("features", {}), "features")
         cfg = mapping(features.get("runtime_config", {}), "features.runtime_config")
         enabled = boolean(cfg.get("enabled", False), "features.runtime_config.enabled")
-        if not has_value(enabled):
+        if not enabled:
             return disabled_contract()
         masters = canonical["masters"]
+        if not masters:
+            reject_input("management requires one authorized master")
         regions = canonical["regions"]
         abi = canonical["configuration_abi"]
         size = 1 << integer(abi["address_width"], "configuration_abi.address_width")
@@ -32,7 +28,7 @@ def plan(canonical):
         if not (base >= 0 and base + size <= 1 << 32):
             reject_input("features.runtime_config window exceeds 32-bit address space")
         requested = cfg.get(
-            "authorized_masters", [cfg.get("management_master", lookup(masters, 0)["name"])]
+            "authorized_masters", [cfg.get("management_master", masters[0]["name"])]
         )
         if not (isinstance(requested, list) and bool(requested)):
             reject_input("features.runtime_config.authorized_masters must be a non-empty array")
@@ -41,52 +37,36 @@ def plan(canonical):
             reject_input("features.runtime_config.authorized_masters contains duplicates")
         if len(names) != 1:
             reject_input("first management implementation supports exactly one authorized master")
-        master_by_name = {stringify(master["name"]): master for master in masters}
-        for name in names:
-            master = lookup(master_by_name, name)
-            if not has_value(master):
-                reject_input(f"features.runtime_config references unknown master {name}")
-            if stringify(master["protocol"]) != "axi4":
-                reject_input(f"management master {name} must use AXI4")
-
-        def build_overlap(region):
-            start_address = integer(region["start"], f"region {region['name']}.start")
-            end_address = integer(region["end"], f"region {region['name']}.end")
-            return base < end_address and base + size > start_address
-
-        overlap = next((region for region in regions if build_overlap(region)), None)
-        if has_value(overlap):
-            reject_input(f"management window overlaps region {overlap['name']}")
-
-        def build_mask(value, name):
-            return union(value, 1 << index_of(masters, master_by_name[name]))
-
-        mask = functools.reduce(build_mask, names, 0)
+        name = names[0]
+        master_indices = {master["name"]: index for index, master in enumerate(masters)}
+        if name not in master_indices:
+            reject_input(f"features.runtime_config references unknown master {name}")
+        master_index = master_indices[name]
+        if masters[master_index]["protocol"] != "axi4":
+            reject_input(f"management master {name} must use AXI4")
+        mask = 1 << master_index
+        for region in regions:
+            start = integer(region["start"], f"region {region['name']}.start")
+            end = integer(region["end"], f"region {region['name']}.end")
+            if base < end and base + size > start:
+                reject_input(f"management window overlaps region {region['name']}")
         boot_regions = cfg.get("boot_regions", [])
         if not isinstance(boot_regions, list):
             reject_input("features.runtime_config.boot_regions must be an array")
         boot_names = [stringify(element) for element in boot_regions]
         if unique(boot_names) != boot_names:
             reject_input("features.runtime_config.boot_regions contains duplicates")
-        region_by_name = {
-            stringify(region["name"]): [region, index] for index, region in enumerate(regions)
-        }
-
-        def build_boot_region_mask(value, region_name):
-            entry = lookup(region_by_name, region_name)
-            if not has_value(entry):
+        region_indices = {region["name"]: index for index, region in enumerate(regions)}
+        boot_region_mask = 0
+        for region_name in boot_names:
+            if region_name not in region_indices:
                 reject_input(
-                    f"features.runtime_config references unknown boot region {stringify(region_name)}"
+                    f"features.runtime_config references unknown boot region {region_name}"
                 )
-            (region, index) = entry
-            access = region.get("access", [])
-            if lookup(names, 0) not in access:
-                reject_input(
-                    f"management master {stringify(lookup(names, 0))} cannot access boot region {stringify(region_name)}"
-                )
-            return union(value, 1 << index)
-
-        boot_region_mask = functools.reduce(build_boot_region_mask, boot_names, 0)
+            index = region_indices[region_name]
+            if name not in regions[index].get("access", []):
+                reject_input(f"management master {name} cannot access boot region {region_name}")
+            boot_region_mask |= 1 << index
         return {
             "enabled": True,
             "base_address": base,

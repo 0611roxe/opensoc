@@ -15,7 +15,6 @@ from socgen.lib.support import (
     items,
     lookup,
     parse_int,
-    scan,
     stringify,
     unique,
 )
@@ -217,7 +216,7 @@ def audit_provider(name, provider, sources_by_mode, requested_modes):
 
 def count_module_definitions(text_by_source, module_name):
     pattern = re.compile(f"\\bmodule\\s+(?:automatic\\s+)?{stringify(re.escape(module_name))}\\b")
-    return sum(len(scan(text, pattern)) for text in list(text_by_source.values()))
+    return sum(len(pattern.findall(text)) for text in text_by_source.values())
 
 
 def integer(value):

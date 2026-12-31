@@ -1,6 +1,5 @@
 import os
 import re
-from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
 import socgen.lib.project.project_schema_validator as project_schema_validator
@@ -17,7 +16,6 @@ from socgen.lib.support import (
     sorted_entries,
     split_text,
     stringify,
-    translate,
     unique,
 )
 
@@ -168,7 +166,7 @@ def constrain_path(path, root):
 
 
 def relative(path, root):
-    value = translate(stringify(os.path.relpath(Path(path), Path(root))), "\\", "/")
+    value = os.path.relpath(path, root).replace("\\", "/")
     if value == ".." or value.startswith("../"):
         reject_input(f"preset source escapes repository: {stringify(value)}")
     return value

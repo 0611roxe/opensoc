@@ -1,10 +1,11 @@
+from itertools import pairwise
+
 from socgen.lib.support import (
     difference,
     has_value,
     items,
     lookup,
     parse_int,
-    sliding_windows,
     stringify,
     unique,
 )
@@ -65,7 +66,7 @@ def validate(canonical):
     ranges = sorted(
         [parse_range(region) for region in regions], key=lambda element: lookup(element, 0)
     )
-    for left, right in sliding_windows(ranges, 2):
+    for left, right in pairwise(ranges):
         if lookup(right, 0) < lookup(left, 1):
             reject_input(
                 f"regions {stringify(lookup(left, 2))} and {stringify(lookup(right, 2))} overlap"
