@@ -1,17 +1,44 @@
-import copy
+"""Inputs shared by project validation, resource allocation and fabric construction."""
 
-import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import dig, items, stringify
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path
+
+from socgen.lib.compiler.config_loader import ConfigDocument
+from socgen.lib.diagnostics import Error
 
 
-def resolver_view(project):
+@dataclass(frozen=True)
+class ProjectInputs:
+    root: Path
+    path: Path
+    source: dict
+    canonical: dict
+    project: dict
+    base: ConfigDocument
+    catalog: dict
+    platform: dict
+    bundles: dict
+    previous: dict
+    enabled: dict[str, dict]
+    core: dict | None
+
+    @property
+    def entries(self) -> dict[str, dict]:
+        return self.catalog["entries"]
+
+    @property
+    def system(self) -> dict:
+        return self.project["system"]
+
+
+def resolver_view(project: dict) -> dict:
+    """Expose non-boot memories as AXI targets while retaining the original CPU contract."""
     try:
         if project["schema"] != 2:
-            reject_input(
-                f"resolver requires canonical schema 2, got {stringify(project.get('schema'))}"
-            )
-        peripherals = deep_copy(project["peripherals"])
-        for name, memory in items(project["memories"]):
+            reject_input(f"resolver requires canonical schema 2, got {project.get('schema')}")
+        peripherals = deepcopy(project["peripherals"])
+        for name, memory in project["memories"].items():
             if memory["role"] == "boot":
                 continue
             if name in peripherals:
@@ -19,43 +46,37 @@ def resolver_view(project):
             peripherals[name] = {
                 "type": memory["type"],
                 "enabled": True,
-                "address": deep_copy(memory["address"]),
+                "address": deepcopy(memory["address"]),
                 "irq": {"mode": "none"},
-                "access": deep_copy(memory["access"]),
+                "access": deepcopy(memory["access"]),
                 "size": memory["size"],
                 "clock_domain": memory["clock_domain"],
                 "protocol": "axi4",
                 "cacheable": memory.get("cacheable", True),
                 "provider_variant": memory["provider_variant"],
-                "parameters": deep_copy(memory["parameters"]),
+                "parameters": deepcopy(memory["parameters"]),
             }
-        system = {
-            **deep_copy(project["system"]),
-            **{
-                "core": dig(project, "cpu", "provider"),
-                "provider_profile": "registered",
-                "provider_backend": "instance_adapters",
-            },
-        }
         return {
             "schema": 1,
             "name": project["name"],
             "base_profile": project["base_profile"],
-            "system": system,
-            "address_pools": deep_copy(project["address_pools"]),
-            "islands": deep_copy(project["islands"]),
+            "system": {
+                **deepcopy(project["system"]),
+                "core": project["cpu"]["provider"],
+                "provider_profile": "registered",
+                "provider_backend": "instance_adapters",
+            },
+            "cpu": deepcopy(project["cpu"]),
+            "address_pools": deepcopy(project["address_pools"]),
+            "islands": deepcopy(project["islands"]),
             "peripherals": peripherals,
         }
     except KeyError as error:
-        return reject_input(f"project model is missing {stringify(error.args[0])}")
+        reject_input(f"project model is missing {error.args[0]}")
 
 
-def deep_copy(value):
-    return copy.deepcopy(value)
-
-
-def reject_input(message):
-    raise diagnostics.Error(
+def reject_input(message: str):
+    raise Error(
         message,
         code="SOCGEN-E423",
         context="project model",
