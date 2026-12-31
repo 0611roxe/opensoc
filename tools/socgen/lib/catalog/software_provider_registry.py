@@ -1,20 +1,12 @@
-import copy
-import os
+"""Validate software adapters and bind the selected driver once per project instance."""
 
-import socgen.lib.catalog.catalog_implementation as catalog_implementation
-import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import (
-    absolute_path,
-    difference,
-    dig,
-    flat_map_values,
-    has_value,
-    lookup,
-    read_yaml_file,
-    sorted_entries,
-    stringify,
-    unique,
-)
+from copy import deepcopy
+from pathlib import Path
+from typing import NoReturn
+
+from socgen.lib.catalog import catalog_implementation
+from socgen.lib.diagnostics import Error
+from socgen.lib.support import read_yaml_file
 
 ABI = 1
 COMMON_HEADER = "software/socgen/include/socgen_driver.h"
@@ -25,79 +17,47 @@ SELFTEST_SUPPORT_SOURCES = [
     "software/socgen/src/socgen_register.c",
 ]
 MANIFEST = "soc/software_providers.yaml"
-path = absolute_path(f"../../../../{stringify(MANIFEST)}", os.path.dirname(__file__))
-if os.path.isfile(path):
-    PROVIDERS = read_yaml_file(path)
-else:
-    PROVIDERS = {}
+_REGISTRY = Path(__file__).resolve().parents[4] / MANIFEST
+PROVIDERS = read_yaml_file(_REGISTRY) if _REGISTRY.is_file() else {}
 
 
-def fetch(name):
-    provider = lookup(PROVIDERS, name)
-    if not has_value(provider):
+def fetch(name: str) -> dict:
+    if name not in PROVIDERS:
         reject_input(f"software provider {name} has no registered driver adapter")
-    return deep_copy({**provider, **{"provider": name, "abi": ABI, "headers": [COMMON_HEADER]}})
+    return {**deepcopy(PROVIDERS[name]), "provider": name, "abi": ABI, "headers": [COMMON_HEADER]}
 
 
-def resolve(instances):
-
-    def build_instance(instance):
-        software_provider = instance.get("software_adapter") or dig(
-            instance, "providers", "software"
-        )
-        if not has_value(software_provider):
+def resolve(instances: list[dict]) -> list[dict]:
+    result = []
+    for instance in sorted(instances, key=lambda item: item["name"]):
+        provider = instance.get("software_adapter") or instance.get("providers", {}).get("software")
+        if not provider:
             reject_input(f"instance {instance['name']} has no software provider")
-        expected = fetch(software_provider)
+        expected = fetch(provider)
         recorded = instance.get("software_binding")
-        if recorded and recorded != expected:
+        if recorded is not None and recorded != expected:
             reject_input(f"instance {instance['name']} software binding differs from registry")
-        return {**instance, **{"software": recorded or expected}}
-
-    return [
-        build_instance(instance)
-        for instance in sorted_entries(instances, key=lambda instance: instance["name"])
-    ]
+        result.append({**instance, "software": expected})
+    return result
 
 
-def input_paths(instances, *, selftest=False):
-    bindings = [instance["software"] for instance in resolve(instances)]
-    paths = flat_map_values(binding["sources"] + binding["headers"] for binding in bindings)
-    if has_value(selftest):
-        paths.extend(SELFTEST_SUPPORT_SOURCES)
-    return sorted(unique(paths))
-
-
-def validate_catalog(entries):
-    used = sorted(
-        unique(
-            [
-                catalog_implementation.contract(entry)["software_adapter"]
-                for entry in list(entries.values())
-            ]
-        )
-    )
-    missing = difference(used, list(PROVIDERS.keys()))
-    stale = difference(list(PROVIDERS.keys()), used)
+def validate_catalog(entries: dict[str, dict]) -> None:
+    used = {
+        catalog_implementation.contract(entry)["software_adapter"] for entry in entries.values()
+    }
+    missing = sorted(used - PROVIDERS.keys())
+    stale = [name for name in PROVIDERS if name not in used]
     if missing:
-        reject_input(
-            f"unregistered software providers: {stringify(','.join(map(stringify, missing)))}"
-        )
+        reject_input(f"unregistered software providers: {','.join(missing)}")
     if stale:
-        reject_input(
-            f"software registry contains unused providers: {stringify(','.join(map(stringify, stale)))}"
-        )
-    ids = [provider["id"] for provider in list(PROVIDERS.values())]
-    if not (len(unique(ids)) == len(ids) and all(element > 0 for element in ids)):
+        reject_input(f"software registry contains unused providers: {','.join(stale)}")
+    ids = [provider["id"] for provider in PROVIDERS.values()]
+    if any(type(value) is not int or value <= 0 for value in ids) or len(set(ids)) != len(ids):
         reject_input("software provider IDs must be unique and nonzero")
-    return True
 
 
-def deep_copy(value):
-    return copy.deepcopy(value)
-
-
-def reject_input(message):
-    raise diagnostics.Error(
+def reject_input(message: str) -> NoReturn:
+    raise Error(
         message,
         code="SOCGEN-E428",
         context="software provider registry",
