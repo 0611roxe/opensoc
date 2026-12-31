@@ -35,6 +35,8 @@ PROJECT_TOOL_INPUTS = (
         for name in (
             "socgen.py",
             "lib/cli/project.py",
+            "lib/cli/project_reports.py",
+            "lib/cli/project_publication.py",
             "lib/compiler/config_loader.py",
             "lib/support.py",
             "lib/catalog/catalog_loader.py",

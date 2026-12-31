@@ -23,8 +23,7 @@ from socgen.lib.cli.project_publication import (
     resolve,
     verify,
 )
-from socgen.lib.diagnostics import Error
-from socgen.lib.planning import fabric_budget
+from socgen.lib.cli.project_reports import cli_error, graph, inspect_project, list_ip
 from socgen.lib.project import (
     preset_overlay,
     project_schema_validator,
@@ -33,285 +32,10 @@ from socgen.lib.project import (
 from socgen.lib.support import (
     dig,
     file_hash,
-    flat_map_values,
-    group_by,
-    has_value,
-    items,
-    lookup,
     read_yaml_file,
     read_yaml_text,
-    stringify,
-    unique,
     yaml_text,
 )
-
-
-def inspect_project(ir, path_query):
-    if has_value(path_query):
-        inspect_path(ir, path_query)
-        return None
-    print("field\tvalue")
-    print("config\t{}".format(stringify(ir["config"])))
-    print("backend\t{}".format(stringify(ir["backend"])))
-    print(
-        "fabric\t{}bit/id{}".format(
-            stringify(dig(ir, "fabric", "data_width")),
-            stringify(dig(ir, "fabric", "local_id_width")),
-        )
-    )
-    for master in sorted(ir["masters"], key=lambda entry: entry["index"]):
-        endpoint = master["endpoint"]
-        print(
-            "master[{}]\t{}:{}:{}bit:{}".format(
-                stringify(master.get("index")),
-                stringify(master.get("name")),
-                stringify(endpoint.get("protocol")),
-                stringify(endpoint.get("data_width")),
-                stringify(endpoint.get("clock_domain")),
-            )
-        )
-    for target in sorted(ir["targets"], key=lambda entry: entry["index"]):
-        endpoint = target["endpoint"]
-        print(
-            "target[{}]\t{}:{}:{}bit:{}".format(
-                stringify(target.get("index")),
-                stringify(target.get("name")),
-                stringify(endpoint.get("protocol")),
-                stringify(endpoint.get("data_width")),
-                stringify(endpoint.get("clock_domain")),
-            )
-        )
-    for region in sorted(ir["regions"], key=lambda entry: entry["start"]):
-        print(
-            "region\t{}:{}-{}:{}:{}".format(
-                stringify(region.get("name")),
-                stringify(hex_value(region.get("start"))),
-                stringify(hex_value(region.get("end"))),
-                stringify(region.get("target")),
-                stringify(",".join(map(stringify, region.get("access")))),
-            )
-        )
-    for irq in sorted(
-        ir.get("interrupts", []), key=lambda entry: [entry.get("source", 0), entry["name"]]
-    ):
-        print(
-            "irq\t{}:source{}:{}".format(
-                stringify(irq.get("name")),
-                stringify(irq.get("source", 0)),
-                stringify(irq.get("owner", "none")),
-            )
-        )
-    print(
-        "SOCGEN_CONFIG_INSPECT_PASS config={} masters={} targets={} regions={}".format(
-            stringify(ir["config"]),
-            stringify(len(ir["masters"])),
-            stringify(len(ir["targets"])),
-            stringify(len(ir["regions"])),
-        )
-    )
-
-
-def inspect_path(ir, query):
-    master_name, target_name, extra = (query.split(":", 2) + ["", ""])[:3]
-    if (not stringify(master_name)) or (not stringify(target_name)) or extra:
-        cli_error("--path must be MASTER:TARGET", "SOCGEN-E423")
-    master = next(((entry) for entry in ir["masters"] if (entry["name"] == master_name)), None)
-    target = next(((entry) for entry in ir["targets"] if (entry["name"] == target_name)), None)
-    if not (has_value(master)):
-        cli_error(f"unknown path master {stringify(master_name)}", "SOCGEN-E423")
-    if not (has_value(target)):
-        cli_error(f"unknown path target {stringify(target_name)}", "SOCGEN-E423")
-    path = next(
-        (
-            (entry)
-            for entry in ir["paths"]
-            if ((entry["master"] == master_name) and (entry["target"] == target_name))
-        ),
-        None,
-    )
-    if not (has_value(path)):
-        cli_error(f"path {stringify(query)} is not reachable", "SOCGEN-E425")
-    regions = sorted(
-        [
-            region
-            for region in ir["regions"]
-            if ((region["target"] == target_name) and (master_name in region["access"]))
-        ],
-        key=lambda region: region["start"],
-    )
-    budget = next(
-        ((entry) for entry in fabric_budget.build(ir)["targets"] if (entry["name"] == target_name)),
-        None,
-    )
-    print("field\tvalue")
-    print(f"path\t{stringify(query)}")
-    print(
-        "regions\t{}".format(
-            stringify(
-                ",".join(
-                    map(
-                        stringify,
-                        [
-                            "{}:{}-{}".format(
-                                stringify(region.get("name")),
-                                stringify(hex_value(region.get("start"))),
-                                stringify(hex_value(region.get("end"))),
-                            )
-                            for region in regions
-                        ],
-                    )
-                )
-            )
-        )
-    )
-    print(
-        "acl\t{}".format(
-            stringify(
-                "|".join(
-                    map(
-                        stringify,
-                        unique([",".join(map(stringify, region["access"])) for region in regions]),
-                    )
-                )
-            )
-        )
-    )
-    print(
-        "master_endpoint\t{}:{}bit:id{}".format(
-            stringify(dig(master, "endpoint", "protocol")),
-            stringify(dig(master, "endpoint", "data_width")),
-            stringify(dig(master, "endpoint", "id_width")),
-        )
-    )
-    print(
-        "target_endpoint\t{}:{}bit:id{}".format(
-            stringify(dig(target, "endpoint", "protocol")),
-            stringify(dig(target, "endpoint", "data_width")),
-            stringify(dig(target, "endpoint", "id_width")),
-        )
-    )
-    print(
-        "ingress_adapters\t{}".format(stringify("|".join(map(stringify, master["adapter_chain"]))))
-    )
-    print(
-        "target_adapters\t{}".format(stringify("|".join(map(stringify, target["adapter_chain"]))))
-    )
-    print(
-        "cdc\t{}:depth={}:penalty={}".format(
-            stringify("yes" if has_value(path["cdc"]) else "no"),
-            stringify(dig(budget, "cdc", "command_fifo_depth") or 0),
-            stringify(dig(budget, "cdc", "estimated_penalty_cycles")),
-        )
-    )
-    print(
-        "outstanding\trequested={}:limit={}".format(
-            stringify(budget.get("requested_outstanding")), stringify(budget.get("path_limit"))
-        )
-    )
-    print(
-        "latency\testimated_min={}:budget={}".format(
-            stringify(budget.get("estimated_min_latency_cycles")),
-            stringify(budget.get("latency_budget_cycles") or "none"),
-        )
-    )
-    return print(
-        "SOCGEN_CONFIG_INSPECT_PATH_PASS config={} path={} regions={}".format(
-            stringify(ir["config"]), stringify(query), stringify(len(regions))
-        )
-    )
-
-
-def graph(ir, format_):
-    required = (
-        dig(
-            ir,
-            "source_contract",
-            "project_resolution",
-            "simulation_contract",
-            "master_expectations",
-        )
-        or {}
-    )
-    target_domains = dict(
-        [target["name"], dig(target, "endpoint", "clock_domain")] for target in ir["targets"]
-    )
-    master_domains = dict(
-        [master["name"], dig(master, "endpoint", "clock_domain")] for master in ir["masters"]
-    )
-    master_protocols = dict(
-        [master["name"], dig(master, "endpoint", "protocol")] for master in ir["masters"]
-    )
-    instance_targets = dict(
-        [instance["name"], instance["target"]]
-        for instance in (dig(ir, "source_contract", "project_resolution", "instances") or [])
-    )
-
-    def irq_sources(irqs):
-        return sorted([irq.get("source", 0) for irq in irqs])
-
-    irq_by_target = {
-        key: irq_sources(irqs)
-        for key, irqs in group_by(
-            ir.get("interrupts", []),
-            key=lambda irq: lookup(instance_targets, irq.get("owner", None)),
-        ).items()
-    }
-
-    def region_edges(region):
-        def master_edge(master):
-            path = next(
-                (
-                    (entry)
-                    for entry in ir["paths"]
-                    if ((entry["master"] == master) and (entry["target"] == region["target"]))
-                ),
-                None,
-            )
-            return [
-                master,
-                region["target"],
-                region["name"],
-                master_domains[master],
-                target_domains[region["target"]],
-                ("yes" if (path and path["cdc"]) else "no"),
-                master_protocols[master],
-                ("required" if has_value(dig(required, master, "required")) else "optional"),
-                ",".join(map(stringify, irq_by_target.get(region["target"], []))),
-            ]
-
-        return [master_edge(master) for master in region["access"]]
-
-    edges = sorted(flat_map_values(region_edges(region) for region in ir["regions"]))
-    if format_ == "dot":
-        print("digraph socgen {")
-        for (
-            master,
-            target,
-            region,
-            master_domain,
-            target_domain,
-            cdc,
-            initiator,
-            requirement,
-            irq,
-        ) in items(edges):
-            print(
-                f'  "{stringify(master)}" -> "{stringify(target)}" [label="{stringify(region)} {stringify(master_domain)}->{stringify(target_domain)} cdc={stringify(cdc)} initiator={stringify(initiator)} {stringify(requirement)} irq={stringify(irq)}"];'
-            )
-        print("}")
-    else:
-        print(
-            "master\ttarget\tregion\tmaster_domain\ttarget_domain\tcdc\tinitiator\trequirement\tirq_sources"
-        )
-        for edge in edges:
-            print("\t".join(map(stringify, edge)))
-    print(
-        "SOCGEN_CONFIG_GRAPH_PASS config={} format={} edges={}".format(
-            stringify(ir["config"]), stringify(format_), stringify(len(edges))
-        ),
-        file=sys.stderr,
-    )
-
 
 DIAGNOSTICS = {
     "SOCGEN-E420": [
@@ -355,47 +79,14 @@ DIAGNOSTICS = {
 }
 
 
-def list_ip(argv):
-    if not (not argv):
-        cli_error("list-ip takes no arguments", "SOCGEN-E423")
-    entries = installed_catalog()
-    print("type\tkind\tinstances\tprotocols\tdefault_size\taliases\tinterrupt_role")
-    for type_, entry in items(entries):
-        print(
-            "\t".join(
-                map(
-                    stringify,
-                    [
-                        type_,
-                        entry["kind"],
-                        "0..{}".format(stringify(dig(entry, "instances", "max"))),
-                        ",".join(map(stringify, dig(entry, "interface", "protocols"))),
-                        hex_value(dig(entry, "address", "default_size")),
-                        ("yes" if has_value(dig(entry, "address", "aliases")) else "no"),
-                        dig(entry, "interrupts", "role"),
-                    ],
-                )
-            )
-        )
-    return print(f"SOCGEN_CONFIG_LIST_IP_PASS entries={stringify(len(entries))}")
-
-
-def hex_value(value):
-    return "0x%x" % (value,)
-
-
-def cli_error(message, code="SOCGEN-E423"):
-    raise Error(message, code=code, context="project CLI")
-
-
-def installed_catalog():
+def installed_catalog() -> dict[str, dict]:
     root = ROOT / "soc/catalog"
     if not any(path.name != "core_schema.yaml" for path in root.rglob("*.yaml")):
         return {}
     return catalog_loader.load_directory(str(root))
 
 
-def doctor():
+def doctor() -> None:
     from socgen.lib.artifacts import compile_cache
 
     count = 0
@@ -439,96 +130,97 @@ def doctor():
     print(f"SOCGEN_CONFIG_DOCTOR_PASS catalog={len(entries)} tools={count}")
 
 
-def edit(args):
+def catalog_entry(name: str) -> dict:
+    entry = installed_catalog().get(name)
+    if entry is None:
+        cli_error(f"unknown Catalog type {name}", "SOCGEN-E422")
+    return entry
+
+
+def add_peripheral(doc: dict, name: str, type_name: str) -> None:
+    instances = doc.setdefault("peripherals", {})
+    if name in instances:
+        cli_error(f"peripheral {name} already exists")
+    entry = catalog_entry(type_name)
+    protocol = entry["interface"]["default_protocol"]
+    item = dict(
+        type=type_name,
+        enabled=True,
+        address="locked_auto",
+        irq="auto" if entry["interrupts"]["role"] == "plic_source" else "none",
+        access=["core"],
+        size=entry["address"]["default_size"],
+        protocol=protocol,
+    )
+    if protocol in ("apb3", "apb4"):
+        island = next(
+            (key for key, value in doc.get("islands", {}).items() if value["protocol"] == protocol),
+            None,
+        )
+        if island is None:
+            cli_error(f"project has no {protocol} island", "SOCGEN-E425")
+        item["island"] = island
+    else:
+        item["clock_domain"] = entry["clocking"]["allowed_domains"][0]
+    instances[name] = item
+
+
+def set_value(doc: dict, assignment: str) -> None:
+    path, separator, encoded = assignment.partition("=")
+    parts = path.split(".")
+    lengths = {"system": 2, "peripherals": 3, "islands": 3, "address_pools": 3}
+    if not separator or lengths.get(parts[0]) != len(parts) or not all(parts):
+        cli_error(f"unsupported editable path {path}")
+    value = read_yaml_text(encoded, source=f"set {path}")
+    if type(value) not in (str, int, bool) and not (
+        isinstance(value, list) and all(type(v) in (str, int) for v in value)
+    ):
+        cli_error("set value must be a scalar or scalar array")
+    parent = dig(doc, *parts[:-1])
+    if not isinstance(parent, dict):
+        cli_error(f"unknown configuration object in {path}")
+    parent[parts[-1]] = value
+
+
+def edit_alias(instances: dict, args: argparse.Namespace) -> None:
+    device = instances.get(args.peripheral)
+    if device is None:
+        cli_error(f"unknown peripheral {args.peripheral}")
+    aliases = device.get("aliases", [])
+    if args.cmd == "remove-alias":
+        kept = [alias for alias in aliases if alias["name"] != args.name]
+        if len(kept) == len(aliases):
+            cli_error("unknown alias")
+        if kept:
+            device["aliases"] = kept
+        else:
+            del device["aliases"]
+        return
+    policy = catalog_entry(device["type"])["address"]
+    if not policy.get("aliases") or not policy.get("discrete_windows"):
+        cli_error("peripheral does not support discrete alias windows", "SOCGEN-E425")
+    if args.name in instances or any(
+        a["name"] == args.name for item in instances.values() for a in item.get("aliases", [])
+    ):
+        cli_error("configuration name already exists", "SOCGEN-E425")
+    access = args.access.split(",") if args.access else list(device.get("access", ["core"]))
+    device["aliases"] = [*aliases, dict(name=args.name, address=args.address, access=access)]
+
+
+def edit(args: argparse.Namespace) -> None:
     doc = read_yaml_file(args.project)
     project_schema_validator.validate(doc)
-    instances = doc["peripherals"]
+    instances = doc.get("peripherals", {})
     if args.cmd == "add":
-        if args.name in instances:
-            cli_error(f"peripheral {args.name} already exists")
-        entry = installed_catalog().get(args.type)
-        if not entry:
-            cli_error(f"unknown Catalog type {args.type}", "SOCGEN-E422")
-        protocol = entry["interface"]["default_protocol"]
-        item = dict(
-            type=args.type,
-            enabled=True,
-            address="locked_auto",
-            irq="auto" if entry["interrupts"]["role"] == "plic_source" else "none",
-            access=["core"],
-            size=entry["address"]["default_size"],
-            protocol=protocol,
-        )
-        if protocol in ("apb3", "apb4"):
-            island = next((k for k, v in doc["islands"].items() if v["protocol"] == protocol), None)
-            if not island:
-                cli_error(f"project has no {protocol} island", "SOCGEN-E425")
-            item["island"] = island
-        else:
-            item["clock_domain"] = entry["clocking"]["allowed_domains"][0]
-        instances[args.name] = item
+        add_peripheral(doc, args.name, args.type)
     elif args.cmd in ("enable", "disable"):
         if args.name not in instances:
             cli_error(f"unknown peripheral {args.name}")
-        item = instances[args.name]
-        if (
-            args.cmd == "disable"
-            and doc["system"].get("provider_backend") == "instance_adapters"
-            and item["type"] in ("clint", "plic", "uart")
-        ):
-            cli_error(f"cannot disable mandatory peripheral {args.name}", "SOCGEN-E422")
-        item["enabled"] = args.cmd == "enable"
+        instances[args.name]["enabled"] = args.cmd == "enable"
     elif args.cmd == "set":
-        path, sep, encoded = args.assignment.partition("=")
-        parts = path.split(".")
-        if not sep or not (
-            len(parts) == 2
-            and parts[0] == "system"
-            or len(parts) == 3
-            and parts[0] in ("peripherals", "islands", "address_pools")
-        ):
-            cli_error(f"unsupported editable path {path}")
-        value = read_yaml_text(encoded, source=f"set {path}")
-        if not (
-            type(value) in (str, int, bool)
-            or isinstance(value, list)
-            and all(type(v) in (str, int) for v in value)
-        ):
-            cli_error("set value must be a scalar or scalar array")
-        parent = dig(doc, *parts[:-1])
-        if not isinstance(parent, dict):
-            cli_error(f"unknown configuration object in {path}")
-        parent[parts[-1]] = value
+        set_value(doc, args.assignment)
     else:
-        device = instances.get(args.peripheral)
-        if not device:
-            cli_error(f"unknown peripheral {args.peripheral}")
-        aliases = device.setdefault("aliases", [])
-        if args.cmd == "remove-alias":
-            kept = [a for a in aliases if a["name"] != args.name]
-            if len(kept) == len(aliases):
-                cli_error("unknown alias")
-            if kept:
-                device["aliases"] = kept
-            else:
-                device.pop("aliases")
-        else:
-            policy = installed_catalog()[device["type"]]["address"]
-            if not policy.get("aliases") or not policy.get("discrete_windows"):
-                cli_error("peripheral does not support discrete alias windows", "SOCGEN-E425")
-            if args.name in instances or any(
-                a["name"] == args.name
-                for item in instances.values()
-                for a in item.get("aliases", [])
-            ):
-                cli_error("configuration name already exists", "SOCGEN-E425")
-            aliases.append(
-                dict(
-                    name=args.name,
-                    address=args.address,
-                    access=args.access.split(",") if args.access else list(device["access"]),
-                )
-            )
+        edit_alias(instances, args)
     project_schema_validator.validate(doc)
     atomic_yaml(args.project, doc)
     print(
@@ -536,7 +228,7 @@ def edit(args):
     )
 
 
-def simulation(args):
+def simulation(args: argparse.Namespace) -> None:
     contract = read_yaml_file(args.out / "generated/simulation_contract.yaml")
     simulator = args.simulator or contract["run"]["default_simulator"]
     seed = args.seed if args.seed is not None else contract["run"]["seed"]
@@ -577,7 +269,7 @@ def simulation(args):
 EDITS = ("enable", "disable", "add", "add-alias", "remove-alias", "set")
 
 
-def parser():
+def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
         prog="socgen",
         description="Compile and verify OpenSoC projects. For component YAML use --config FILE --out DIR.",
@@ -646,7 +338,7 @@ def parser():
     return root
 
 
-def main(argv):
+def main(argv: list[str]) -> None:
     if not argv or argv == ["help"]:
         argv = ["--help"]
     args = parser().parse_args(argv)
@@ -656,7 +348,7 @@ def main(argv):
     if cmd == "doctor":
         return doctor()
     if cmd == "list-ip":
-        return list_ip([])
+        return list_ip(installed_catalog())
     if cmd in EDITS:
         return edit(args)
     if cmd in ("build", "run"):
