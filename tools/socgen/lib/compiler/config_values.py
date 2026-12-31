@@ -1,6 +1,7 @@
 """Validate scalar values, identifiers and relative paths shared by compiler inputs."""
 
 import re
+from dataclasses import dataclass
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
@@ -64,3 +65,39 @@ def stringify_keys(value):
     if isinstance(value, list):
         return [stringify_keys(entry) for entry in value]
     return value
+
+
+@dataclass(frozen=True, kw_only=True)
+class Fabric:
+    """Parsed bus geometry shared by endpoint, path and region validation."""
+
+    data_width: int
+    address_width: int
+    local_id_width: int
+    target_id_width: int
+    clock_domain: str
+
+    @classmethod
+    def parse(cls, value):
+        fabric = map_value(value, "fabric")
+        widths = {
+            key: integer(fabric.get(key), f"fabric.{key}")
+            for key in ("data_width", "address_width", "local_id_width", "target_id_width")
+        }
+        if widths["data_width"] not in (32, 64):
+            fail_config("fabric.data_width must be 32 or 64")
+        if widths["address_width"] != 32:
+            fail_config("fabric.address_width must be 32")
+        if widths["local_id_width"] <= 0:
+            fail_config("fabric.local_id_width must be positive")
+        if widths["target_id_width"] < widths["local_id_width"]:
+            fail_config("fabric.target_id_width must be >= local_id_width")
+        return cls(**widths, clock_domain=stringify(fabric.get("clock_domain", "fabric")))
+
+    def validate_target_id(self, backend: str, master_count: int):
+        # The fabric prefixes the local AXI ID with the originating master index.
+        required = self.local_id_width + (master_count - 1).bit_length()
+        if self.target_id_width != required:
+            fail_config(
+                f"{backend} fabric.target_id_width must be {required} for {master_count} masters"
+            )

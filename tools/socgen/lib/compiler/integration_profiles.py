@@ -1,10 +1,11 @@
-"""Resolve the files, roots and compile options of selected integration profiles."""
+"""Resolve integration sources and check bindings against the selected topology."""
 
 import os
 from pathlib import Path
 
 from socgen.lib.compiler.config_values import (
     fail_config,
+    integer,
     stringify_keys,
 )
 from socgen.lib.compiler.manifest_sources import (
@@ -13,6 +14,7 @@ from socgen.lib.compiler.manifest_sources import (
 )
 from socgen.lib.support import (
     file_hash,
+    flat_map_values,
     has_value,
     lookup,
     realpath,
@@ -212,3 +214,119 @@ def resolve_integration_profiles(repo_root, profiles):
         }
 
     return [build_profile(profile) for profile in profiles]
+
+
+def select_integration_profiles(
+    clock_domains, interrupt_data, ip_manifests, targets, *, root, resolve
+):
+    def build_integration_profile(manifest):
+        if not has_value(manifest.get("integration_profile")):
+            return None
+        profile = manifest.get("integration_profile")
+        declared_target_bindings = flat_map_values(
+            entry.get("target_bindings")
+            for entry in [entry for entry in ip_manifests if not entry.get("integration_profile")]
+        )
+        for binding in profile.get("target_bindings"):
+            target = lookup(targets, binding.get("target"))
+            if not has_value(target):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} binds undefined target {stringify(binding.get('target'))}"
+                )
+            if stringify(target.get("protocol")) != binding.get("protocol"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} protocol mismatch"
+                )
+            if integer(
+                target.get("data_width"), f"target {stringify(binding.get('target'))}.data_width"
+            ) != binding.get("data_width"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} width mismatch"
+                )
+            if stringify(target.get("clock_domain")) != binding.get("clock_domain"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} clock mismatch"
+                )
+            if not any(
+                stringify(domain.get("reset")) == binding.get("reset_signal")
+                for domain in list(clock_domains.values())
+            ):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} reset signal is not declared"
+                )
+            declared = next(
+                (
+                    entry
+                    for entry in declared_target_bindings
+                    if entry.get("target") == binding.get("target")
+                ),
+                None,
+            )
+            if has_value(declared):
+                if declared.get("fabric_port") != binding.get("fabric_port"):
+                    fail_config(
+                        f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} fabric port mismatch"
+                    )
+                if declared.get("fabric_index") != binding.get("fabric_index"):
+                    fail_config(
+                        f"integration profile {stringify(manifest.get('name'))} target {stringify(binding.get('target'))} fabric index mismatch"
+                    )
+        for binding in profile.get("irq_bindings"):
+            interrupt = next(
+                (entry for entry in interrupt_data if entry.get("source") == binding.get("source")),
+                None,
+            )
+            if not has_value(interrupt):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} IRQ {stringify(binding.get('name'))} source {stringify(binding.get('source'))} is not declared"
+                )
+            if interrupt.get("owner") != binding.get("owner"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} IRQ {stringify(binding.get('name'))} owner mismatch"
+                )
+            if interrupt.get("clock_domain") != binding.get("clock_domain"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} IRQ {stringify(binding.get('name'))} clock mismatch"
+                )
+            if interrupt.get("plic_target") != binding.get("plic_target"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} IRQ {stringify(binding.get('name'))} PLIC target mismatch"
+                )
+        for binding in profile.get("clock_reset_bindings"):
+            domain = lookup(clock_domains, binding.get("domain"))
+            if not has_value(domain):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} clock domain {stringify(binding.get('domain'))} is not declared"
+                )
+            if stringify(domain.get("clock")) != binding.get("clock"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} clock {stringify(binding.get('domain'))} mismatch"
+                )
+            if stringify(domain.get("reset")) != binding.get("reset"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} reset {stringify(binding.get('domain'))} mismatch"
+                )
+            if stringify(domain.get("source", "")) != binding.get("source"):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} clock source {stringify(binding.get('domain'))} mismatch"
+                )
+        for binding in profile.get("clock_constraints"):
+            if not any(
+                clock.get("domain") == binding.get("domain")
+                for clock in profile.get("clock_reset_bindings")
+            ):
+                fail_config(
+                    f"integration profile {stringify(manifest.get('name'))} clock constraint {stringify(binding.get('domain'))} is not declared"
+                )
+        return profile
+
+    integration_profiles = [
+        entry
+        for entry in (build_integration_profile(manifest) for manifest in ip_manifests)
+        if entry is not None and entry is not False
+    ]
+    if resolve:
+        resolved_integration_profiles = resolve_integration_profiles(root, integration_profiles)
+    else:
+        resolved_integration_profiles = []
+    return integration_profiles, resolved_integration_profiles

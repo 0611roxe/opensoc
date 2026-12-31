@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from socgen.lib.compiler.semantic_fingerprint import compare
-from socgen.lib.support import read_yaml_file
+from socgen.lib.support import file_hash, read_yaml_file
 from socgen.tests.helpers import ROOT, csv_rows, run_command, temporary
 
 
@@ -26,6 +26,13 @@ class Equivalence(unittest.TestCase):
                 out,
             )
             self.assertEqual(status, 0, log)
+        # An emitter adding a new file must automatically include it in verification.
+        products = {
+            path.relative_to(left).as_posix(): file_hash(path)
+            for path in left.rglob("*")
+            if path.is_file() and path != left / "lock.yaml"
+        }
+        self.assertEqual(read_yaml_file(left / "lock.yaml")["outputs"], products)
         self.assertTrue(compare(left, right)["equivalent"])
         for file in left.rglob("*"):
             if file.is_file() and file.name not in (

@@ -123,4 +123,19 @@ make soc-synth SOCGEN_PROJECT=soc/projects/my_soc.yaml FPGA_PART=xcku5p-ffvb676-
 | `SOCGEN-E428` | 软件适配器名、唯一 ID 和驱动清单是否匹配 |
 | 固件或仿真失败 | 工具链前缀、启动地址、编译顺序、时钟复位、邮箱与监视器计数 |
 
-[命令行](socgen.py)调用[工程解析](lib/project/)、[目录校验](lib/catalog/)、[规划器](lib/planning/)和[生成模板](lib/emitters/)。按问题可分别查看 [IP 清单与集成配置](lib/compiler/manifest_loader.py)、[地址分配锁与差异](lib/project/allocation_lock.py)、[工程发布与回滚](lib/cli/project_publication.py)以及[工作目录检查](runtime/output_paths.py)。仿真入口在 [runtime/](runtime/)，共用测试模块在 [sim/tb/](../../sim/tb/)。
+## 按功能定位代码
+
+[命令行入口](socgen.py)把工程命令交给[工程 CLI](lib/cli/project.py)，把独立配置和底层生成参数交给[编译器入口](lib/compiler/generator_application.py)。两种入口共用同一套编译阶段和输出校验规则。
+
+| 要查看或修改的功能 | 代码入口 |
+| --- | --- |
+| 解析工程、分配地址和 IRQ、审查锁差异 | [工程解析](lib/project/project_resolver.py)、[分配锁](lib/project/allocation_lock.py) |
+| 读取配置、处理继承、校验输入 | [编译阶段](lib/compiler/compiler.py)、[配置加载](lib/compiler/config_loader.py)、[参数与总线位宽](lib/compiler/config_values.py) |
+| 查找 IP 源码与适配器 | [类型目录](lib/catalog/)、[清单入口](lib/compiler/manifest_loader.py)、[文件清单](lib/compiler/manifest_sources.py)、[主设备](lib/compiler/master_manifest.py)、[目标设备](lib/compiler/target_manifest.py) |
+| 检查集成配置、解析源码根目录 | [集成声明](lib/compiler/profile_manifest.py)、[集成配置解析](lib/compiler/integration_profiles.py) |
+| 核对生成前的拓扑 | [输入解析](lib/compiler/input_resolution.py)、[端口和时钟域](lib/compiler/endpoint_resolution.py)、[地址窗口和中断](lib/compiler/address_map.py)、[总线路径](lib/compiler/fabric_paths.py) |
+| 调整 RTL、软件或报告 | [规划器](lib/planning/)、[结构生成](lib/compiler/structural_emission_service.py)、[软件和报告生成](lib/compiler/artifact_emission_service.py)、[模板](lib/emitters/) |
+| 检查生成物、回放与发布失败 | [生成清单](lib/compiler/generation_manifest.py)、[输出摘要与回放](lib/compiler/generation_metadata.py)、[工程发布与回滚](lib/cli/project_publication.py) |
+| 检查编译和仿真 | [工作目录检查](runtime/output_paths.py)、[运行脚本](runtime/)、[共用测试模块](../../sim/tb/) |
+
+新增生成物时，让生成模块返回文件名和内容，再由 `OutputFiles` 写入。生成器根据本次实际写出的文件计算 `lock.yaml` 中的 `outputs`，同一相对路径只能写入一次。已有目录中的其他文件不会自动加入校验范围。如果产物需要在 `manifest.tsv` 中标注用途，还需在[清单生成模块](lib/compiler/generation_manifest.py)中登记对应的角色。修改后执行 `make soc-test`，再对受影响的配置运行 `make soc-regress`。

@@ -3,7 +3,8 @@ import re
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import match_pattern, stringify
 
-BACKENDS = ["composition", "generic_fabric", "typed_fabric", "topology_only"]
+FABRIC_BACKENDS = frozenset({"composition", "generic_fabric", "typed_fabric"})
+BACKENDS = FABRIC_BACKENDS | {"topology_only"}
 
 
 def validate_top_level(config, *, schemas=(1,)):
