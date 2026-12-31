@@ -71,6 +71,8 @@ make soc-sim SOCGEN_SEED=42
 
 `soc-sim` 遇到输入摘要、工具版本、分配锁或构建记录不匹配时停止。`soc-build` 和 `soc-run` 在模型仍有效时打印 `SOCGEN_BUILD_REUSED`。完整工程的 `build_result.tsv` 记录构建时的 `firmware_cache_status` 和 `compile_cache_status`。直接复用已有目录时这份记录保持原样。模型从运行目录读取固件，单独修改固件源码时可以复用未变化的 RTL 模型。
 
+独立配置在所有生成模块成功返回后才写入文件。如果规划或模板报错，修正 YAML 后可以用相同的输出目录重试。写盘中断时，请先检查目录内容。若缺少 `lock.yaml` 且目录非空，改用新的 `SOCGEN_OUT=build/...`，保留原目录供排查。
+
 完整工程的 Make 生成流程先在临时目录校验候选生成物并重放，再替换已有生成物并提交候选分配锁。发布过程报错时恢复原输出。单独使用 Python 的 `lock` 命令会直接写入锁，审查分配请使用 `diff` 或 `resolve`。选定完整工程后，`make soc-test` 会在临时副本中测试首次发布、故障回滚和成功替换，无需运行仿真器。
 
 ## 检查结果
@@ -114,10 +116,13 @@ make soc-synth SOCGEN_PROJECT=soc/projects/my_soc.yaml FPGA_PART=xcku5p-ffvb676-
 
 ## 定位错误
 
+YAML 解析错误会在首行显示 `文件路径:行号:列号`，行号和列号从 1 开始。配置使用 `base_config` 时，报错位置可能指向被继承的文件。
+
 | 现象 | 首先检查 |
 | --- | --- |
 | `No module named yaml` | 在[独立环境](../../README.md#第一次运行)安装 `requirements.txt`，并确认 Make 和直接调用的脚本使用相同的 Python |
 | `entries=0` 或找不到平台 | 框架根目录的类型列表预期为空。若在工作区，检查输入包的 Catalog 和平台文件是否齐全 |
+| `SOCGEN-E101`、`SOCGEN-E423` | 按提示检查配置或工程输入的缩进、括号和字段。YAML 不支持别名与自定义对象 |
 | `SOCGEN-E422` | 类型、实现变体、适配器名、ABI 版本和协议是否匹配 |
 | `SOCGEN-E424` | 软件和硬件输入、生成输出及分配锁是否一致。先用 `diff --project FILE --lock FILE` 审查 |
 | `SOCGEN-E428` | 软件适配器名、唯一 ID 和驱动清单是否匹配 |
@@ -134,8 +139,11 @@ make soc-synth SOCGEN_PROJECT=soc/projects/my_soc.yaml FPGA_PART=xcku5p-ffvb676-
 | 查找 IP 源码与适配器 | [类型目录](lib/catalog/)、[清单入口](lib/compiler/manifest_loader.py)、[文件清单](lib/compiler/manifest_sources.py)、[主设备](lib/compiler/master_manifest.py)、[目标设备](lib/compiler/target_manifest.py) |
 | 检查集成配置、解析源码根目录 | [集成声明](lib/compiler/profile_manifest.py)、[集成配置解析](lib/compiler/integration_profiles.py) |
 | 核对生成前的拓扑 | [输入解析](lib/compiler/input_resolution.py)、[端口和时钟域](lib/compiler/endpoint_resolution.py)、[地址窗口和中断](lib/compiler/address_map.py)、[总线路径](lib/compiler/fabric_paths.py) |
+| 修改仿真参数、主从设备绑定 | [运行参数](lib/contracts/verification_settings.py)、[公共字段](lib/providers/fragment.py)、[主设备](lib/providers/masters/fragment.py)、[目标设备](lib/providers/targets/fragment.py) |
+| 生成互连与流量测试 | [顶层](lib/emitters/typed_chain_emitter.py)、[端口适配](lib/emitters/typed_chain_endpoints.py)、[流量与复位](lib/emitters/typed_chain_smoke.py) |
+| 调整工程仿真 | [固件测试平台](lib/emitters/project_simulation_emitter.py)、[外部 AXI 驱动](lib/emitters/external_axi_simulation.py)、[时钟、端口与存储器绑定](lib/emitters/simulation_bindings.py) |
 | 调整 RTL、软件或报告 | [规划器](lib/planning/)、[结构生成](lib/compiler/structural_emission_service.py)、[软件和报告生成](lib/compiler/artifact_emission_service.py)、[模板](lib/emitters/) |
 | 检查生成物、回放与发布失败 | [生成清单](lib/compiler/generation_manifest.py)、[输出摘要与回放](lib/compiler/generation_metadata.py)、[工程发布与回滚](lib/cli/project_publication.py) |
 | 检查编译和仿真 | [工作目录检查](runtime/output_paths.py)、[运行脚本](runtime/)、[共用测试模块](../../sim/tb/) |
 
-新增生成物时，让生成模块返回文件名和内容，再由 `OutputFiles` 写入。生成器根据本次实际写出的文件计算 `lock.yaml` 中的 `outputs`，同一相对路径只能写入一次。已有目录中的其他文件不会自动加入校验范围。如果产物需要在 `manifest.tsv` 中标注用途，还需在[清单生成模块](lib/compiler/generation_manifest.py)中登记对应的角色。修改后执行 `make soc-test`，再对受影响的配置运行 `make soc-regress`。
+新增生成物时，让生成模块返回文件名和内容，用 `OutputFiles.add()` 登记相对路径和内容。各模块完成后，`OutputFiles.publish()` 将文件统一写入输出目录。生成器根据本次实际写出的文件计算 `lock.yaml` 中的 `outputs`，同一相对路径只能写入一次。已有目录中的其他文件不会自动加入校验范围。如果产物需要在 `manifest.tsv` 中标注用途，还需在[清单生成模块](lib/compiler/generation_manifest.py)中登记对应的角色。修改后执行 `make soc-test`，再对受影响的配置运行 `make soc-regress`。

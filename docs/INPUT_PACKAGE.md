@@ -47,6 +47,7 @@
 ### Python 插件接口
 
 - `tools/socgen/lib/providers/targets/default_registry.py` 提供 `build()`，返回已注册的 `Registry`。适配器的 `validate(instance, context)` 检查绑定，`emit(instance, context)` 返回 `Fragment`。可直接参照[示例实现](../examples/first_ip/tools/socgen/lib/providers/targets/scratch_regs.py)与[注册代码](../examples/first_ip/tools/socgen/lib/providers/targets/default_registry.py)。
+- [目标设备](../tools/socgen/lib/providers/targets/fragment.py)和[主设备](../tools/socgen/lib/providers/masters/fragment.py)的 `Fragment` 共用[字段与绑定规则](../tools/socgen/lib/providers/fragment.py)。用关键字参数传入端口、连接和 RTL 等列表。主设备还需提供 `top_suffix` 和 `master_signal`。构造后字段与嵌套列表均为只读，注册表负责绑定实例和适配器标识。适配器直接返回未绑定的对象即可。
 - 平台初始化模板由 `project_template.emitter` 指向工作区内的 `.py` 文件。`module` 填写 Python 模块名，例如 `simple_soc_template`。模板导出 `build(*, root, name, profile, provider, options)`，返回符合 schema 2 的项目字典。生成器会检查返回的工程名称、平台和核是否与请求一致。
 - 可选的核配置生成器和 `tools/platforms/fpga_emitter.py` 导出 `emit(ir)`，按约定返回文件名到文件内容的字典。未配置板级输出时无需提供 FPGA 插件。
 

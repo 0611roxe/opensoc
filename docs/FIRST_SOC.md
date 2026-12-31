@@ -38,6 +38,27 @@ cat build/socgen/generated/fabric/generated/connectivity.csv
 
 核对 `core` 到 `boot_memory` 的 AXI 跨域路径和 `registers` 的 APB4 桥。具体测试范围见[基础 RTL](../rtl/README.md#验证)。也可以分步执行 `make soc-generate soc-build soc-sim SOCGEN_CONFIG=soc/configs/fabric.yaml`，然后用 `make soc-sim SOCGEN_CONFIG=soc/configs/fabric.yaml` 重跑。
 
+### 读写直连 APB 寄存器
+
+下面让 64 位 AXI 主设备访问 32 位 APB4 寄存器。`base_config` 相对于新 YAML 的目录解析。字典按键合并，列表整体替换，因此 `masters` 需要写出完整条目。`runtime_region` 填写地址区域名。
+
+```bash
+mkdir -p build
+cat > build/narrow_apb.yaml <<'YAML'
+base_config: ../soc/configs/fabric.yaml
+name: narrow_apb
+fabric: { data_width: 64 }
+masters:
+  - { index: 0, name: core, protocol: axi4, data_width: 64, id_width: 5,
+      clock_domain: management, security: secure }
+verification: { runtime_region: registers, runtime_iterations: 4 }
+YAML
+make soc-generate soc-verify SOCGEN_CONFIG=build/narrow_apb.yaml
+make soc-build soc-sim SOCGEN_CONFIG=build/narrow_apb.yaml
+```
+
+检查日志中的 `SOCGEN_TYPED_CHAIN_RUNTIME_PASS master=core target=registers` 和 `SOCGEN_FABRIC_PASS`。仿真在三种上电复位顺序下分别读写寄存器。要用 XSim 复测，先执行 `source tools/env/vivado.sh`，再运行 `make soc-build soc-sim SOCGEN_CONFIG=build/narrow_apb.yaml SOCGEN_SIMULATOR=xsim`。
+
 ## 练习注册外设
 
 在 OpenSoC 根目录执行，只需 Bash、Python 3.10+、PyYAML 和 GNU Make。
