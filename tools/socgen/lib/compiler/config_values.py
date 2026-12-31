@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
-    items,
     match_pattern,
     parse_int,
     split_text,
@@ -54,17 +53,6 @@ def relative_path(path):
     if ".." in split_text(path, "/"):
         fail_config(f"source path escapes repository: {path}")
     return path
-
-
-def stringify_keys(value):
-    if isinstance(value, dict):
-        result = {}
-        for key, entry in items(value):
-            result[stringify(key)] = stringify_keys(entry)
-        return result
-    if isinstance(value, list):
-        return [stringify_keys(entry) for entry in value]
-    return value
 
 
 @dataclass(frozen=True, kw_only=True)

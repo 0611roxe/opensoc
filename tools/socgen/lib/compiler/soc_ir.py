@@ -1,12 +1,5 @@
 import socgen.lib.compiler.resolved_ir as resolved_ir
 import socgen.lib.contracts.fragment_contract as fragment_contract
-from socgen.lib.support import (
-    has_value,
-    index_of,
-    items,
-    lookup,
-    stringify,
-)
 
 
 def reject_input(message):
@@ -22,10 +15,8 @@ MINOR = 0
 
 
 def build_from_project_resolution(*, resolution, resolved_model, fabric_plan=None):
-    project = string_key_copy(resolution)
-    model = string_key_copy(resolved_model)
-    require_hash(project, "ProjectResolution")
-    require_hash(model, "resolved project model")
+    project = require_hash(resolution, "ProjectResolution")
+    model = require_hash(resolved_model, "resolved project model")
     authoritative = require_hash(project.get("model"), "ProjectResolution.model")
     if authoritative.get("schema") != 2:
         reject_input("ProjectResolution model must use schema 2")
@@ -39,112 +30,68 @@ def build_from_project_resolution(*, resolution, resolved_model, fabric_plan=Non
 
 
 def build(*, normalized, fabric_plan=None):
+    config = require_hash(normalized, "normalized configuration")
+    plan = require_hash(fabric_plan, "fabric plan") if fabric_plan is not None else None
+    masters = require_array(config.get("masters"), "masters")
+    targets = require_hash(config.get("targets"), "targets")
+    regions = require_array(config.get("regions"), "regions")
+    paths = require_array(config.get("paths"), "paths")
+    master_indices = {master["name"]: i for i, master in enumerate(masters)}
+    target_indices = {name: i for i, name in enumerate(targets)}
+    region_indices = {region["name"]: i for i, region in enumerate(regions)}
+    master_plans = indexed_plan(plan, "masters", master_indices)
+    target_plans = indexed_plan(plan, "targets", target_indices)
+    indexed_plan(plan, "regions", region_indices)
+    path_plans = require_array(plan.get("paths"), "fabric plan paths") if plan is not None else []
+    if plan is not None and len(path_plans) != len(paths):
+        raise Error("fabric plan path count differs from normalized configuration")
+
+    project_resolution = config.get("project_resolution", {})
+    pipeline = {
+        "mode": "resolved_ir_only",
+        "allocation_policy": project_resolution["address_policy"]
+        if project_resolution
+        else "explicit_order",
+        "emitter_input": "resolved_ir",
+    }
+
+    def resolve_port(name, index, endpoint, planned, kind):
+        chain = "ingress_adapters" if kind == "masters" else "target_adapters"
+        record = {
+            "name": name,
+            "index": index,
+            "endpoint": endpoint,
+            "plan": planned,
+            "normalized_endpoint": normalized_endpoint(planned) if planned is not None else None,
+            "adapter_chain": planned[chain] if planned is not None else [],
+            "performance": config["performance_contract"][kind][name],
+        }
+        if kind == "masters":
+            record["accessible_region_indices"] = [
+                i for i, region in enumerate(regions) if name in region["access"]
+            ]
+        return record
+
+    def resolve_region(region, index):
+        if region["target"] not in target_indices:
+            raise Error(f"region {region['name']} references unknown target {region['target']}")
+        return {**region, "index": index, "target_index": target_indices[region["target"]]}
+
+    def resolve_path(path, index):
+        indices = {
+            "master_index": master_indices.get(path["master"]),
+            "region_index": region_indices.get(path["region"]),
+            "target_index": target_indices.get(path["target"]),
+        }
+        if plan is not None:
+            planned = require_hash(path_plans[index], f"fabric plan path {index}")
+            validate_path(path, planned, index)
+            for key, value in indices.items():
+                if type(planned.get(key)) is not int or planned[key] != value:
+                    raise Error(f"path {index} {key} differs from fabric plan")
+        return {**path, "index": index, **indices}
+
     try:
-        config = string_key_copy(normalized)
-        require_hash(config, "normalized configuration")
-        if has_value(fabric_plan):
-            plan = string_key_copy(fabric_plan)
-        else:
-            plan = None
-        if has_value(plan):
-            require_hash(plan, "fabric plan")
-        masters = require_array(config.get("masters"), "masters")
-        targets = require_hash(config.get("targets"), "targets")
-        regions = require_array(config.get("regions"), "regions")
-        paths = require_array(config.get("paths"), "paths")
-        master_plans = indexed_plan(plan, "masters")
-        target_plans = indexed_plan(plan, "targets")
-        region_plans = indexed_plan(plan, "regions")
-        if has_value(plan):
-            path_plans = require_array(plan.get("paths"), "fabric plan paths")
-        else:
-            path_plans = []
-        project_resolution = config.get("project_resolution", {})
-        if not project_resolution:
-            pipeline = {
-                "mode": "resolved_ir_only",
-                "allocation_policy": "explicit_order",
-                "emitter_input": "resolved_ir",
-            }
-        else:
-            pipeline = {
-                "mode": "resolved_ir_only",
-                "allocation_policy": project_resolution["address_policy"],
-                "emitter_input": "resolved_ir",
-            }
-
-        def build_resolved(master, index):
-            name = master["name"]
-            planned = lookup(master_plans, name)
-            if has_value(planned):
-                check_index(planned, index, f"master {name}")
-            return {
-                "name": name,
-                "index": index,
-                "endpoint": master,
-                "plan": planned,
-                "normalized_endpoint": planned and normalized_endpoint(planned),
-                "adapter_chain": planned["ingress_adapters"] if has_value(planned) else [],
-                "performance": config["performance_contract"]["masters"][name],
-                "accessible_region_indices": [
-                    region_index
-                    for region_index, region in enumerate(regions)
-                    if name in region["access"]
-                ],
-            }
-
-        def build_resolved_2(pair, index):
-            (name, target) = pair
-            planned = lookup(target_plans, name)
-            if has_value(planned):
-                check_index(planned, index, f"target {name}")
-            return {
-                "name": name,
-                "index": index,
-                "endpoint": target,
-                "plan": planned,
-                "normalized_endpoint": planned and normalized_endpoint(planned),
-                "adapter_chain": planned["target_adapters"] if has_value(planned) else [],
-                "performance": config["performance_contract"]["targets"][name],
-            }
-
-        def build_resolved_3(region, index):
-            planned = lookup(region_plans, region["name"])
-            if has_value(planned):
-                check_index(planned, index, f"region {region['name']}")
-            target_index = index_of(list(targets.keys()), region["target"])
-            if not has_value(target_index):
-                raise Error(f"region {region['name']} references unknown target {region['target']}")
-            return {**region, **{"index": index, "target_index": target_index}}
-
-        def build_resolved_4(path, index):
-            planned = lookup(path_plans, index)
-            if has_value(planned):
-                validate_path(path, planned, index)
-            return {
-                **path,
-                **{
-                    "index": index,
-                    "master_index": next(
-                        (
-                            pos
-                            for (pos, master) in enumerate(masters)
-                            if master["name"] == path["master"]
-                        ),
-                        None,
-                    ),
-                    "region_index": next(
-                        (
-                            pos
-                            for (pos, region) in enumerate(regions)
-                            if region["name"] == path["region"]
-                        ),
-                        None,
-                    ),
-                    "target_index": index_of(list(targets.keys()), path["target"]),
-                },
-            }
-
         resolved = {
             "schema": SCHEMA,
             "ir_schema": {"major": SCHEMA, "minor": MINOR},
@@ -155,15 +102,20 @@ def build(*, normalized, fabric_plan=None):
             "config": config["name"],
             "backend": config["backend"],
             "pipeline": pipeline,
-            "fabric": plan["fabric"] if has_value(plan) else config["fabric"],
+            "fabric": plan["fabric"] if plan is not None else config["fabric"],
             "performance": config["performance_contract"],
-            "masters": [build_resolved(master, index) for index, master in enumerate(masters)],
+            "masters": [
+                resolve_port(
+                    master["name"], index, master, master_plans.get(master["name"]), "masters"
+                )
+                for index, master in enumerate(masters)
+            ],
             "targets": [
-                build_resolved_2((name, target), index)
+                resolve_port(name, index, target, target_plans.get(name), "targets")
                 for index, (name, target) in enumerate(targets.items())
             ],
-            "regions": [build_resolved_3(region, index) for index, region in enumerate(regions)],
-            "paths": [build_resolved_4(path, index) for index, path in enumerate(paths)],
+            "regions": [resolve_region(region, index) for index, region in enumerate(regions)],
+            "paths": [resolve_path(path, index) for index, path in enumerate(paths)],
             "islands": config["islands"],
             "peripherals": config["peripherals"],
             "interrupts": config["interrupts"],
@@ -175,7 +127,7 @@ def build(*, normalized, fabric_plan=None):
             "config_schema": config["schema"],
             "features": config["features"],
             "platform": config.get("platform", {}),
-            "verification": plan.get("verification", {}) if has_value(plan) else {},
+            "verification": plan.get("verification", {}) if plan is not None else {},
             "source_contract": {
                 "config_sources": config["config_sources"],
                 "project_resolution": project_resolution,
@@ -187,7 +139,7 @@ def build(*, normalized, fabric_plan=None):
         }
         return resolved_ir.build(resolved)
     except resolved_ir.Error as error:
-        raise Error(stringify(error))
+        raise Error(str(error)) from error
 
 
 def normalized_endpoint(plan):
@@ -199,39 +151,26 @@ def normalized_endpoint(plan):
     }
 
 
-def indexed_plan(plan, field):
-    if not has_value(plan):
+def indexed_plan(plan: dict | None, field: str, indices: dict[str, int]) -> dict[str, dict]:
+    if plan is None:
         return {}
-
-    def build_entry(entries):
-        expected = len(require_array(lookup(plan, field), f"fabric plan {field}"))
-        if len(entries) != expected:
+    entries = require_array(plan.get(field), f"fabric plan {field}")
+    result = {}
+    for position, raw in enumerate(entries):
+        entry = require_hash(raw, f"fabric plan {field}[{position}]")
+        name = entry.get("id")
+        if not isinstance(name, str) or name not in indices:
+            raise Error(f"unknown fabric plan {field} id {name}")
+        if name in result:
             raise Error(f"duplicate fabric plan {field} ids")
-
-    def make_indexed_plan(entry):
-        key = entry["id"]
-        return [key, entry]
-
-    build_entry(
-        dict(
-            make_indexed_plan(entry)
-            for entry in require_array(lookup(plan, field), f"fabric plan {field}")
-        )
-    )
-    return dict(
-        make_indexed_plan(entry)
-        for entry in require_array(lookup(plan, field), f"fabric plan {field}")
-    )
-
-
-def check_index(plan, expected, label):
-    if not has_value(plan):
-        raise Error(f"fabric plan is missing {label}")
-    actual = plan["index"]
-    if actual != expected:
-        raise Error(
-            f"{label} index mismatch: normalized={stringify(expected)} plan={stringify(actual)}"
-        )
+        index = entry.get("index")
+        if type(index) is not int or index != indices[name]:
+            raise Error(f"{field} {name} index mismatch: normalized={indices[name]} plan={index}")
+        result[name] = entry
+    missing = indices.keys() - result.keys()
+    if missing:
+        raise Error(f"fabric plan is missing {field}: {', '.join(sorted(missing))}")
+    return result
 
 
 def validate_path(path, planned, index):
@@ -243,11 +182,10 @@ def validate_path(path, planned, index):
         "cdc": "cdc_present",
         "cdc_required": "cdc_required",
     }
-    for normalized_key, plan_key in items(pairs):
-        if path[normalized_key] == planned[plan_key]:
+    for normalized_key, plan_key in pairs.items():
+        if path[normalized_key] == planned.get(plan_key):
             continue
-        raise Error(f"path {index} {stringify(normalized_key)} differs from fabric plan")
-    return pairs
+        raise Error(f"path {index} {normalized_key} differs from fabric plan")
 
 
 def require_hash(value, label):
@@ -259,15 +197,4 @@ def require_hash(value, label):
 def require_array(value, label):
     if not isinstance(value, list):
         raise Error(f"{label} must be an array")
-    return value
-
-
-def string_key_copy(value):
-    if isinstance(value, dict):
-        result = {}
-        for key, entry in items(value):
-            result[stringify(key)] = string_key_copy(entry)
-        return result
-    if isinstance(value, list):
-        return [string_key_copy(entry) for entry in value]
     return value

@@ -3,10 +3,7 @@
 import os
 from pathlib import Path
 
-from socgen.lib.compiler.config_values import (
-    fail_config,
-    stringify_keys,
-)
+from socgen.lib.compiler.config_values import fail_config
 from socgen.lib.compiler.manifest_sources import (
     profile_group_filelist,
     profile_realpath,
@@ -18,6 +15,7 @@ from socgen.lib.support import (
     lookup,
     realpath,
     stringify,
+    stringify_keys,
     unique,
 )
 

@@ -19,7 +19,6 @@ import socgen.lib.planning.performance_planner as performance_planner
 import socgen.lib.planning.topology_planner as topology_planner
 import socgen.lib.project.project_resolution as project_resolution_module
 import socgen.lib.project.project_resolver as project_resolver
-from socgen.lib.compiler.config_values import stringify_keys
 from socgen.lib.support import (
     absolute_path,
     content_hash,
@@ -33,6 +32,7 @@ from socgen.lib.support import (
     sorted_entries,
     split_text,
     stringify,
+    stringify_keys,
     translate,
     unique,
     yaml_text,

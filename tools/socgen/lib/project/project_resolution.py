@@ -4,9 +4,9 @@ from socgen.lib.support import (
     dig,
     freeze,
     inspect_value,
-    items,
     lookup,
     stringify,
+    stringify_keys,
     unique,
 )
 
@@ -28,7 +28,7 @@ REQUIRED = [
 def build(value):
     if not isinstance(value, dict):
         reject_input("project resolution must be a map")
-    document = string_key_copy(value)
+    document = stringify_keys(value)
     missing = [field for field in REQUIRED if field not in document]
     unknown = difference(list(document.keys()), REQUIRED)
     if missing:
@@ -77,14 +77,6 @@ def build(value):
     if dig(document, "allocation_lock", "allocation_schema") != 1:
         reject_input("project resolution allocation lock schema mismatch")
     return freeze(document)
-
-
-def string_key_copy(value):
-    if isinstance(value, dict):
-        return {stringify(key): string_key_copy(child) for (key, child) in items(value)}
-    if isinstance(value, list):
-        return [string_key_copy(child) for child in value]
-    return value
 
 
 def reject_input(message):

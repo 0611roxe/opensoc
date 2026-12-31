@@ -21,7 +21,6 @@ from socgen.lib.compiler.config_values import (
     integer,
     map_value,
     relative_path,
-    stringify_keys,
 )
 from socgen.lib.compiler.endpoint_resolution import (
     TargetProvider,
@@ -30,15 +29,15 @@ from socgen.lib.compiler.endpoint_resolution import (
 )
 from socgen.lib.compiler.fabric_paths import plan_paths, validate_backend
 from socgen.lib.compiler.integration_profiles import select_integration_profiles
-from socgen.lib.compiler.manifest_loader import (
-    load_ip_manifests,
-)
+from socgen.lib.compiler.manifest_loader import load_ip_manifests
 from socgen.lib.compiler.schema_validator import FABRIC_BACKENDS
 from socgen.lib.contracts import verification_settings
 from socgen.lib.support import (
     dig,
     filtered,
+    freeze,
     has_value,
+    stringify_keys,
     unique,
 )
 
@@ -59,8 +58,18 @@ class ResolvedInputs:
     inventory_modes: list[str]
     emit_analysis_synthesis: bool
 
+    def __post_init__(self) -> None:
+        for name in (
+            "adapter_catalog",
+            "manifests",
+            "integration_profiles",
+            "source_digests",
+            "inventory_modes",
+        ):
+            object.__setattr__(self, name, freeze(getattr(self, name)))
+
     @property
-    def config(self):
+    def config(self) -> dict:
         return self.model.normalized
 
 

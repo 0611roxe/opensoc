@@ -1,4 +1,3 @@
-import copy
 import re
 
 from socgen.lib.support import (
@@ -6,7 +5,6 @@ from socgen.lib.support import (
     dig,
     freeze,
     has_value,
-    items,
     lookup,
     match_pattern,
     parse_int,
@@ -14,6 +12,7 @@ from socgen.lib.support import (
     replace_text,
     sorted_entries,
     stringify,
+    stringify_keys,
     unique,
     yaml_text,
 )
@@ -58,7 +57,7 @@ REQUIRED_TOP_LEVEL = [
 
 
 def build(value):
-    document = string_key_copy(value)
+    document = stringify_keys(value)
     validate(document)
     return freeze(document)
 
@@ -379,20 +378,6 @@ def integer(value, label):
         return parse_int(stringify(value), 0)
     except (ValueError, TypeError):
         return reject_input(f"{label} must be an integer")
-
-
-def string_key_copy(value):
-    try:
-        if isinstance(value, dict):
-            result = {}
-            for key, entry in items(value):
-                result[stringify(key)] = string_key_copy(entry)
-            return result
-        if isinstance(value, list):
-            return [string_key_copy(entry) for entry in value]
-        return copy.copy(value)
-    except TypeError:
-        return value
 
 
 def reject_input(message):

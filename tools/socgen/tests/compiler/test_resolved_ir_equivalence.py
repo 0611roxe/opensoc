@@ -1,13 +1,56 @@
+import copy
 import sys
 import unittest
 from pathlib import Path
 
+from socgen.lib.compiler import (
+    compiler,
+    generator_application,
+    input_resolution,
+    soc_ir,
+)
+from socgen.lib.compiler.generation_metadata import generator_components
 from socgen.lib.compiler.semantic_fingerprint import compare
 from socgen.lib.support import file_hash, read_yaml_file
 from socgen.tests.helpers import ROOT, csv_rows, run_command, temporary
 
 
 class Equivalence(unittest.TestCase):
+    def test_plan_and_configuration_must_agree_before_emission(self):
+        request = compiler.prepare(["--config", "soc/configs/fabric.yaml"], root=str(ROOT))
+        inputs = input_resolution.resolve(
+            request, root=str(ROOT), components=generator_components(request.generator_profile)
+        )
+        with self.assertRaises(TypeError):
+            inputs.manifests[0]["name"] = "changed"
+        with self.assertRaises(TypeError):
+            inputs.source_digests.clear()
+        original = generator_application._plan(inputs).fabric_plan
+        for field in ("masters", "targets", "regions", "paths"):
+            with self.subTest(field=field):
+                plan = copy.deepcopy(original)
+                plan[field].pop()
+                with self.assertRaisesRegex(soc_ir.Error, "missing|path count"):
+                    soc_ir.build(normalized=inputs.config, fabric_plan=plan)
+        for field, key in (
+            ("targets", "index"),
+            ("paths", "master_index"),
+            ("paths", "target_index"),
+            ("paths", "region_index"),
+        ):
+            with self.subTest(field=field, key=key):
+                plan = copy.deepcopy(original)
+                plan[field][0][key] = 42
+                with self.assertRaisesRegex(soc_ir.Error, "index"):
+                    soc_ir.build(normalized=inputs.config, fabric_plan=plan)
+        plan = copy.deepcopy(original)
+        plan["targets"].append(plan["targets"][0])
+        with self.assertRaisesRegex(soc_ir.Error, "duplicate"):
+            soc_ir.build(normalized=inputs.config, fabric_plan=plan)
+        self.assertEqual(
+            len(soc_ir.build(normalized=inputs.config, fabric_plan=original)["targets"]), 2
+        )
+
     def test_repeat_generation(self):
         with temporary() as tmp:
             for name in ("topology", "fabric"):

@@ -2,10 +2,10 @@ import socgen.lib.planning.capability_planner as capability_planner
 from socgen.lib.support import (
     has_value,
     index_of,
-    items,
     lookup,
     parse_int,
     stringify,
+    stringify_keys,
 )
 
 
@@ -324,15 +324,4 @@ def require_hash(value, label):
 def require_array(value, label):
     if not isinstance(value, list):
         raise Error(f"{label} must be an array")
-    return value
-
-
-def stringify_keys(value):
-    if isinstance(value, dict):
-        result = {}
-        for key, entry in items(value):
-            result[stringify(key)] = stringify_keys(entry)
-        return result
-    if isinstance(value, list):
-        return [stringify_keys(entry) for entry in value]
     return value

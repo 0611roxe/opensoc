@@ -21,6 +21,15 @@ def stringify(value):
     return str(value)
 
 
+def stringify_keys(value):
+    """Copy YAML/IR trees with canonical string keys and editable containers."""
+    if isinstance(value, dict):
+        return {stringify(key): stringify_keys(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [stringify_keys(child) for child in value]
+    return value
+
+
 def has_value(value):
     """A zero index or an empty mapping is a valid explicit selection."""
     return value is not None and value is not False

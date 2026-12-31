@@ -6,9 +6,9 @@ import sys
 from pathlib import Path
 
 from socgen.lib.compiler import compiler
-from socgen.lib.compiler.config_values import fail_config, stringify_keys
+from socgen.lib.compiler.config_values import fail_config
 from socgen.lib.compiler.input_resolution import ResolvedInputs
-from socgen.lib.support import content_hash, file_hash, yaml_text
+from socgen.lib.support import content_hash, file_hash, stringify_keys, yaml_text
 
 ROOT = str(Path(__file__).resolve().parents[4])
 COMPONENT_PATTERNS = (
