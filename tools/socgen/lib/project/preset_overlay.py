@@ -12,7 +12,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     realpath,
     sorted_entries,
     split_text,
@@ -69,9 +69,7 @@ def expand(path, *, root):
     except OSError as exception:
         return reject_input(f"preset source cannot be read: {exception}")
     except ValueError as exception:
-        return reject_input(
-            f"preset YAML is invalid: {stringify(lookup(stringify(exception).splitlines(True), 0).strip())}"
-        )
+        return reject_input(f"preset YAML is invalid: {exception}")
 
 
 def expand_file(path, root, stack, depth):
@@ -83,7 +81,7 @@ def expand_file(path, root, stack, depth):
         reject_input(
             f"preset overlay cycle: {stringify(' -> '.join(map(stringify, [relative(entry, root) for entry in stack + [canonical]])))}"
         )
-    document = read_yaml_text(Path(canonical).read_text())
+    document = read_yaml_file(canonical)
     if not (isinstance(document, dict) and document.get("kind") == "socgen_project_overlay"):
         validated = project_schema_validator.validate(document)
         if validated.get("schema") != 2:

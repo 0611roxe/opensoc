@@ -1,4 +1,5 @@
 import copy
+from functools import partial
 
 import socgen.lib.catalog.core_configuration as core_configuration
 import socgen.lib.compiler.compiler as compiler
@@ -12,6 +13,12 @@ import socgen.lib.emitters.integration_emitter as integration_emitter
 import socgen.lib.emitters.project_composition_emitter as project_composition_emitter
 import socgen.lib.emitters.typed_chain_emitter as typed_chain_emitter
 from socgen.lib.support import has_value, items, lookup, stringify
+
+emit = partial(
+    compiler.run_emitter,
+    context="structural emission service",
+    hint="fix the ResolvedIR structural contract before emission",
+)
 
 
 def call(resolved_ir, *, fabric_backend, emit_typed_chain):
@@ -116,40 +123,16 @@ def call(resolved_ir, *, fabric_backend, emit_typed_chain):
     return compiler.deep_freeze({"resolved_ir": resolved_ir, "files": files, "names": names})
 
 
-def emit(name, ir, emitter, code, label, *, method="emit"):
-    try:
-
-        def render_document(document):
-            return getattr(emitter, method)(document)
-
-        return compiler.EmitStage.call(name, ir, callback=render_document).payload
-    except getattr(emitter, "Error", RuntimeError) as error:
-        if has_value(label):
-            message = f"{label} failed: {error}"
-        else:
-            message = stringify(error)
-        raise diagnostics.Error(
-            message,
-            code=code,
-            context="structural emission service",
-            hint="fix the ResolvedIR structural contract before emission",
-        )
-
-
 def bind(ir):
     try:
-
-        def build_document(document):
-            return project_composition_emitter.emit(document)
-
-        return compiler.BindStage.call(ir, callback=build_document).payload
+        return compiler.BindStage.call(ir, callback=project_composition_emitter.emit).payload
     except project_composition_emitter.Error as error:
         raise diagnostics.Error(
             f"project provider emission failed: {error}",
             code="SOCGEN-E530",
             context="structural emission service",
             hint="fix provider fragments and required connections before emission",
-        )
+        ) from error
 
 
 def attach_fragment_contracts(ir, contracts):

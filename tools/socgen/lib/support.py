@@ -265,19 +265,29 @@ def freeze(value):
 class ConfigLoader(yaml.SafeLoader):
     def compose_node(self, parent, index):
         if self.check_event(yaml.AliasEvent):
-            raise ValueError("YAML aliases are not allowed")
+            raise yaml.composer.ComposerError(
+                None, None, "YAML aliases are not allowed", self.peek_event().start_mark
+            )
         return super().compose_node(parent, index)
 
 
-def read_yaml_text(value):
+def read_yaml_text(value: str, *, source: str | Path = "<input>"):
+    """Keep the input location on the same line as the YAML diagnostic."""
     try:
         return yaml.load(value, Loader=ConfigLoader)
+    except yaml.MarkedYAMLError as error:
+        mark = error.problem_mark or error.context_mark
+        where = str(source)
+        if mark is not None:
+            where += f":{mark.line + 1}:{mark.column + 1}"
+        problem = error.problem or error.context or "invalid YAML"
+        raise ValueError(f"{where}: {problem}") from error
     except yaml.YAMLError as error:
-        raise ValueError(str(error)) from error
+        raise ValueError(f"{source}: {error}") from error
 
 
-def read_yaml_file(path):
-    return read_yaml_text(Path(path).read_text())
+def read_yaml_file(path: str | Path):
+    return read_yaml_text(Path(path).read_text(), source=path)
 
 
 def yaml_text(data):

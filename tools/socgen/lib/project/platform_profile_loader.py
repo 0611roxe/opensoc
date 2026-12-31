@@ -1,6 +1,5 @@
 import os
 import re
-from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
@@ -13,7 +12,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     sorted_entries,
     split_text,
     stringify,
@@ -156,7 +155,7 @@ def validate_profile(profile, schema, path):
 
 
 def load_yaml(path, label):
-    value = read_yaml_text(Path(path).read_text())
+    value = read_yaml_file(path)
     if value is None:
         fail_profile(f"{label} is empty", path)
     return value

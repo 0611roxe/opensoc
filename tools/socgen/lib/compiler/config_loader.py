@@ -1,10 +1,9 @@
 import os
-from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
     absolute_path,
-    read_yaml_text,
+    read_yaml_file,
     realpath,
     stringify,
 )
@@ -22,7 +21,7 @@ def load(path, *, root, stack=None):
                 context=real_path,
                 hint="remove the cyclic base_config reference",
             )
-        raw = read_yaml_text(Path(real_path).read_text())
+        raw = read_yaml_file(real_path)
         if not isinstance(raw, dict):
             raise diagnostics.Error(
                 f"configuration {stringify(real_path)} must be a map", code="SOCGEN-E101"
@@ -47,10 +46,10 @@ def load(path, *, root, stack=None):
         return [deep_merge(base_config, raw), base_sources + [real_path]]
     except ValueError as error:
         raise diagnostics.Error(
-            f"invalid YAML in {path}: {error}",
+            f"invalid YAML in {error}",
             code="SOCGEN-E101",
             context=path,
-            hint="fix YAML syntax; aliases and custom objects are not allowed",
+            hint="check YAML syntax and remove any aliases or custom tags",
         )
     except OSError:
         raise diagnostics.Error(

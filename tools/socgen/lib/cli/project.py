@@ -488,7 +488,7 @@ def edit(args):
             and parts[0] in ("peripherals", "islands", "address_pools")
         ):
             cli_error(f"unsupported editable path {path}")
-        value = read_yaml_text(encoded)
+        value = read_yaml_text(encoded, source=f"set {path}")
         if not (
             type(value) in (str, int, bool)
             or isinstance(value, list)

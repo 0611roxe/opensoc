@@ -1,6 +1,5 @@
 import copy
 import re
-from pathlib import Path
 
 from socgen.lib.support import (
     difference,
@@ -11,7 +10,7 @@ from socgen.lib.support import (
     lookup,
     match_pattern,
     parse_int,
-    read_yaml_text,
+    read_yaml_file,
     replace_text,
     sorted_entries,
     stringify,
@@ -66,13 +65,11 @@ def build(value):
 
 def load(path):
     try:
-        return build(read_yaml_text(Path(path).read_text()))
+        return build(read_yaml_file(path))
     except OSError:
         raise Error(f"resolved IR does not exist: {path}")
     except ValueError as error:
-        raise Error(
-            f"resolved IR YAML is invalid: {stringify(lookup(stringify(error).splitlines(True), 0).strip())}"
-        )
+        raise Error(f"resolved IR YAML is invalid: {error}")
 
 
 def dump(value):

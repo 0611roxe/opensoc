@@ -109,12 +109,17 @@ def _emit_filelists(outputs: OutputFiles, structural_ir, filelists):
     budget = fabric_budget.build(ir)
     outputs.add("generated/fabric_budget.yaml", yaml_dump(budget))
     outputs.add("generated/fabric_budget.md", fabric_budget.render_markdown(budget))
-    try:
-        result = compiler.EmitStage.call("filelist", ir, callback=filelist_emitter.emit)
-        for name, contents in result.payload.items():
-            outputs.add(name, contents)
-    except filelist_emitter.Error as exc:
-        fail_config(f"filelist emission failed: {exc}", code="SOCGEN-E520")
+    files = compiler.run_emitter(
+        "filelist",
+        ir,
+        filelist_emitter,
+        "SOCGEN-E520",
+        "filelist emission",
+        context="filelist generation",
+        hint="check the design and simulation source lists",
+    )
+    for name, contents in files.items():
+        outputs.add(name, contents)
     outputs.add("resolved_ir.yaml", resolved_ir.dump(ir))
     return ir
 

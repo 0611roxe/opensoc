@@ -7,7 +7,7 @@ from socgen.lib.support import (
     file_hash,
     freeze,
     items,
-    read_yaml_text,
+    read_yaml_file,
     stringify,
 )
 
@@ -50,7 +50,7 @@ def verify(out):
 
 def load_yaml(path):
     try:
-        return read_yaml_text(Path(path).read_text())
+        return read_yaml_file(path)
     except ValueError as error:
         return fail_verify(f"cannot parse {basename(path)}: {error}")
 

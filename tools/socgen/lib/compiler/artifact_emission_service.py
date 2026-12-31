@@ -1,9 +1,16 @@
+from functools import partial
+
 import socgen.lib.compiler.compiler as compiler
-import socgen.lib.diagnostics as diagnostics
 import socgen.lib.emitters.fpga_emitter as fpga_emitter
 import socgen.lib.emitters.report_emitter as report_emitter
 import socgen.lib.emitters.software_emitter as software_emitter
 import socgen.lib.emitters.unified_manifest_emitter as unified_manifest_emitter
+
+emit = partial(
+    compiler.run_emitter,
+    context="artifact emission service",
+    hint="fix the ResolvedIR contract before scheduling artifact emitters",
+)
 
 
 def call(resolved_ir):
@@ -20,19 +27,3 @@ def call(resolved_ir):
     return compiler.deep_freeze(
         {"software": software, "unified_manifest": unified, "report": report, "platform": platform}
     )
-
-
-def emit(name, ir, emitter, code, label):
-    try:
-
-        def render_document(document):
-            return emitter.emit(document)
-
-        return compiler.EmitStage.call(name, ir, callback=render_document).payload
-    except getattr(emitter, "Error", RuntimeError) as error:
-        raise diagnostics.Error(
-            f"{label} failed: {error}",
-            code=code,
-            context="artifact emission service",
-            hint="fix the ResolvedIR contract before scheduling artifact emitters",
-        )

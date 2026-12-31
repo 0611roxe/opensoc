@@ -1,6 +1,5 @@
 import copy
 import re
-from pathlib import Path
 
 from socgen.lib.support import (
     has_value,
@@ -8,7 +7,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     replace_text,
     sorted_entries,
     stringify,
@@ -30,7 +29,7 @@ COST_FIELDS = ["area", "latency", "blocking", "cdc", "resource"]
 
 def load(path):
     try:
-        catalog = read_yaml_text(Path(path).read_text())
+        catalog = read_yaml_file(path)
         if not isinstance(catalog, dict):
             reject_input("catalog must be a map")
         if catalog.get("schema") != 1:

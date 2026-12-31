@@ -13,7 +13,7 @@ from socgen.lib.support import (
     has_value,
     items,
     lookup,
-    read_yaml_text,
+    read_yaml_file,
     sorted_entries,
     stringify,
     subset,
@@ -35,10 +35,10 @@ def sha256(path):
 
 def load_yaml(path, label):
     try:
-        return read_yaml_text(Path(path).read_text())
+        return read_yaml_file(path)
     except ValueError as exception:
         return reject_input(
-            f"invalid YAML in {label}: {stringify(lookup(stringify(exception).splitlines(True), 0).strip())}",
+            f"invalid YAML in {label}: {exception}",
             code="SOCGEN-E423",
         )
 

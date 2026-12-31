@@ -12,7 +12,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     realpath,
     sorted_entries,
     stringify,
@@ -475,7 +475,7 @@ def validate_output(contract, output_root, locked_outputs):
             lock_path = os.path.join(root, "lock.yaml")
             if not os.path.isfile(lock_path):
                 fail_contract("generated output is missing lock.yaml")
-            outputs = read_yaml_text(Path(lock_path).read_text())["outputs"]
+            outputs = read_yaml_file(lock_path)["outputs"]
         hash_(outputs, "locked outputs")
         paths = list(dig(contract, "design", "filelists").values()) + [
             dig(contract, "firmware", "build_contract")

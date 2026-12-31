@@ -1,7 +1,6 @@
 """Validate region ranges, APB islands, peripheral windows and interrupt bindings."""
 
 import os
-from pathlib import Path
 
 import socgen.lib.project.resource_allocator as resource_allocator
 from socgen.lib.compiler.config_values import (
@@ -16,7 +15,7 @@ from socgen.lib.support import (
     has_value,
     items,
     lookup,
-    read_yaml_text,
+    read_yaml_file,
     sliding_windows,
     sorted_entries,
     stringify,
@@ -89,7 +88,7 @@ def resolve_regions(address_width, config, master_names, target_names, *, root):
         reference_map_file = os.path.join(root, reference_map_path)
         if not os.path.isfile(reference_map_file):
             fail_config(f"reference map does not exist: {stringify(reference_map_path)}")
-        reference_map = read_yaml_text(Path(reference_map_file).read_text())
+        reference_map = read_yaml_file(reference_map_file)
         map_value(reference_map, "reference_map")
         if integer(reference_map.get("version"), "reference_map.version") != 1:
             fail_config("reference_map has unsupported version")

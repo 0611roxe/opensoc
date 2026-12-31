@@ -1,6 +1,5 @@
 import os
 import re
-from pathlib import Path
 
 import socgen.lib.catalog.catalog_implementation as catalog_implementation
 import socgen.lib.diagnostics as diagnostics
@@ -12,7 +11,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     realpath,
     split_text,
     stringify,
@@ -26,7 +25,7 @@ IDENTIFIER = re.compile("\\A[a-z][a-z0-9_]*\\Z")
 
 def load(path, *, root):
     try:
-        document = read_yaml_text(Path(path).read_text())
+        document = read_yaml_file(path)
         if not isinstance(document, dict):
             fail_bundle("source bundle catalog must be a map", path)
         exact_keys(document, TOP_KEYS, path)

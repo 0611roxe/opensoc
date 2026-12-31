@@ -1,6 +1,5 @@
 import os
 import re
-from pathlib import Path
 
 import socgen.lib.catalog.catalog_implementation as catalog_implementation
 import socgen.lib.diagnostics as diagnostics
@@ -17,7 +16,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     sorted_entries,
     split_text,
     stringify,
@@ -640,7 +639,7 @@ def validate_references(entries):
 
 def load_yaml(path, label):
     try:
-        value = read_yaml_text(Path(path).read_text())
+        value = read_yaml_file(path)
         if value is None:
             reject_input(f"{label} is empty", context=path)
         return value

@@ -27,10 +27,8 @@ from socgen.lib.support import (
     freeze,
     is_frozen,
     items,
-    lookup,
     parse_int,
     read_yaml_file,
-    read_yaml_text,
     sorted_entries,
     split_text,
     stringify,
@@ -404,6 +402,16 @@ class EmitStage:
         return StageResult(stage=f"emit:{name}", payload=callback(ir))
 
 
+def run_emitter(name, ir, emitter, code, label, *, context, hint, method="emit"):
+    """Run one emitter at the validated IR boundary and preserve its diagnostic cause."""
+    callback = getattr(emitter, method)
+    try:
+        return EmitStage.call(name, ir, callback=callback).payload
+    except getattr(emitter, "Error", RuntimeError) as error:
+        message = f"{label} failed: {error}" if label else str(error)
+        raise diagnostics.Error(message, code=code, context=context, hint=hint) from error
+
+
 class PublishStage:
     @staticmethod
     def prepare(path):
@@ -424,7 +432,7 @@ class VerifyStage:
             lock_path = os.path.join(directory, "lock.yaml")
             if not os.path.isfile(lock_path):
                 reject_input(f"lock file does not exist: {stringify(lock_path)}", "SOCGEN-E100")
-            lock = read_yaml_text(Path(lock_path).read_text())
+            lock = read_yaml_file(lock_path)
             VerifyStage.require_hash(lock, "lock")
             if VerifyStage.integer(lock.get("lock_schema"), "lock_schema") != 1:
                 reject_input("lock schema is unsupported", "SOCGEN-E100")
@@ -469,7 +477,7 @@ class VerifyStage:
             )
         except ValueError as exception:
             return reject_input(
-                f"lock YAML is invalid: {stringify(lookup(stringify(exception).splitlines(True), 0).strip())}",
+                f"lock YAML is invalid: {exception}",
                 "SOCGEN-E100",
             )
 

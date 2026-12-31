@@ -1,7 +1,6 @@
 """Load IP inputs in declaration order and dispatch validation by manifest kind."""
 
 import os
-from pathlib import Path
 
 from socgen.lib.compiler.config_values import (
     array_value,
@@ -17,7 +16,7 @@ from socgen.lib.compiler.profile_manifest import parse_profile
 from socgen.lib.compiler.target_manifest import provider_classes, target_bindings
 from socgen.lib.support import (
     flatten,
-    read_yaml_text,
+    read_yaml_file,
     stringify,
     unique,
 )
@@ -99,7 +98,7 @@ def _load_one(repo_root, manifest_path, index, names):
     absolute = os.path.join(repo_root, path)
     if not os.path.isfile(absolute):
         fail_config(f"IP manifest does not exist: {path}")
-    manifest = read_yaml_text(Path(absolute).read_text())
+    manifest = read_yaml_file(absolute)
     map_value(manifest, f"ip_manifest[{index}]")
     schema = integer(manifest.get("schema"), f"IP manifest {path}.schema")
     if schema != 1:

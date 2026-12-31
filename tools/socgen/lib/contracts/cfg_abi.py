@@ -1,14 +1,12 @@
 import re
-from pathlib import Path
 
 from socgen.lib.support import (
     filtered,
     group_by,
     items,
-    lookup,
     match_pattern,
     parse_int,
-    read_yaml_text,
+    read_yaml_file,
     stringify,
 )
 
@@ -21,7 +19,7 @@ class Definition:
     def __init__(self, path):
         try:
             self.path = path
-            raw = read_yaml_text(Path(path).read_text())
+            raw = read_yaml_file(path)
             if not isinstance(raw, dict):
                 raise Error("configuration ABI root must be a map")
             self.schema = self.unsigned(raw["schema"], "schema")
@@ -39,9 +37,7 @@ class Definition:
         except KeyError as error:
             raise Error(f"configuration ABI missing {stringify(error.args[0])}")
         except ValueError as error:
-            raise Error(
-                f"configuration ABI YAML error: {stringify(lookup(stringify(error).splitlines(True), 0).strip())}"
-            )
+            raise Error(f"configuration ABI YAML error: {error}")
 
     def sv_package(self):
         lines = []

@@ -1,6 +1,5 @@
 import os
 import re
-from pathlib import Path
 
 import socgen.lib.diagnostics as diagnostics
 from socgen.lib.support import (
@@ -14,7 +13,7 @@ from socgen.lib.support import (
     items,
     lookup,
     match_pattern,
-    read_yaml_text,
+    read_yaml_file,
     sorted_entries,
     split_text,
     stringify,
@@ -274,7 +273,7 @@ def validate_parameter(contract, name):
 
 def yaml(path, label):
     try:
-        value = read_yaml_text(Path(path).read_text())
+        value = read_yaml_file(path)
         if not isinstance(value, dict):
             reject_input(f"{label} must be a map", context=path)
         return value
