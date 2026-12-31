@@ -1,21 +1,12 @@
+"""Track literal firmware includes and binary inputs used by the compiler and cache."""
+
 import os
 import re
 from collections import deque
 from pathlib import Path
+from typing import Iterator, NoReturn
 
-import socgen.lib.diagnostics as diagnostics
-from socgen.lib.support import (
-    absolute_path,
-    find_match,
-    has_value,
-    items,
-    lookup,
-    realpath,
-    replace_text,
-    scan,
-    stringify,
-    unique,
-)
+from socgen.lib.diagnostics import Error
 
 GENERATED_HEADERS = [
     "socgen_platform.h",
@@ -24,139 +15,122 @@ GENERATED_HEADERS = [
     "socgen_info.h",
     "socgen_test_registry.h",
 ]
+TOKENS = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/|//[^\n]*""", re.DOTALL)
+INCLUDES = re.compile(r"^[ \t]*#[ \t]*(include_next|include|import)\b[ \t]*([^\n]*)", re.MULTILINE)
+ASSEMBLY = re.compile(r"(?:^|;)[ \t]*\.(include|incbin)\b([^\n;]*)", re.MULTILINE)
+ASM_PATH = re.compile(r'"([^"\\]+)"\s*((?:,\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\s*){0,2})(?:#.*)?')
 
 
-def generated_headers(config):
+def generated_headers(config: str) -> list[str]:
     return GENERATED_HEADERS + [
-        f"{stringify(config)}.h",
-        f"{stringify(config)}_irq.h",
-        f"{stringify(config)}_ocn_cfg.h",
-        f"{stringify(config)}_memory.ldh",
+        f"{config}.h",
+        f"{config}_irq.h",
+        f"{config}_ocn_cfg.h",
+        f"{config}_memory.ldh",
     ]
 
 
-def collect(*, root, sources, headers=None, include_dirs=None, generated_headers=GENERATED_HEADERS):
-    if include_dirs is None:
-        include_dirs = []
-    if headers is None:
-        headers = []
+def inside(root: Path, path: str | Path, *, allow_root: bool = False) -> Path:
+    candidate = Path(os.path.abspath(root / Path(path).expanduser()))
+    for resolved in (candidate, candidate.resolve()):
+        if not resolved.is_relative_to(root) or (resolved == root and not allow_root):
+            fail_dependency(f"software input escapes repository: {path}")
+    return candidate
+
+
+def find_input(root: Path, name: str, directories: list[Path]) -> Path | None:
+    for directory in directories:
+        candidate = directory / name
+        if candidate.is_file():
+            return inside(root, candidate)
+    return None
+
+
+def strip_comments(match: re.Match) -> str:
+    token = match.group()
+    if token.startswith(("//", "/*")):
+        return re.sub(r"[^\n]", " ", token)
+    return token
+
+
+def included_files(
+    path: Path, root: Path, directories: list[Path], generated: set[str], assembly: bool
+) -> Iterator[tuple[Path, bool]]:
+    """Yield the included path and whether it is an opaque .incbin payload."""
+    source = TOKENS.sub(strip_comments, re.sub(r"\\\r?\n", "", path.read_text()))
+    for directive, raw in INCLUDES.findall(source):
+        operand = raw.strip()
+        match = re.fullmatch(r'(?:"([^"]+)"|<([^>]+)>)', operand)
+        if directive != "include" or not match:
+            fail_dependency(f"use literal #include paths in {path}: {operand}")
+        quoted = match[1] is not None
+        name = match[1] or match[2]
+        if name in generated and not (quoted and (path.parent / name).is_file()):
+            continue
+        search = [path.parent, *directories] if quoted else directories
+        found = find_input(root, name, search)
+        if found is not None:
+            yield found, False
+        elif quoted:
+            fail_dependency(f"included file {name} not found from {path}")
+    if not assembly:
+        return
+    for directive, raw in ASSEMBLY.findall(source):
+        operand = raw.strip()
+        match = ASM_PATH.fullmatch(operand)
+        if not match or (directive == "include" and match[2]):
+            fail_dependency(f"use literal .{directive} paths in {path}: {operand}")
+        name = match[1]
+        found = find_input(root, name, [root, *directories])
+        if found is None:
+            fail_dependency(f"assembly input {name} not found from {path}")
+        yield found, directive == "incbin"
+
+
+def collect(
+    *,
+    root: str | Path,
+    sources: list[str],
+    headers: list[str] | None = None,
+    include_dirs: list[str] | None = None,
+    generated_headers: list[str] = GENERATED_HEADERS,
+) -> list[str]:
     try:
-        root = realpath(root)
-
-        def build_directory(path):
-            resolved = inside(root, path, allow_root=True)
-            if not os.path.isdir(resolved):
-                fail_dependency(f"include directory is missing: {path}")
-            return resolved
-
-        directories = [build_directory(path) for path in include_dirs]
+        root = Path(root).resolve(strict=True)
+        generated = set(generated_headers)
+        directories = []
+        for name in include_dirs or []:
+            directory = inside(root, name, allow_root=True)
+            if not directory.is_dir():
+                fail_dependency(f"include directory is missing: {name}")
+            directories.append(directory)
         pending = deque(
-            (inside(root, path), path.lower().endswith((".s", ".inc")), is_header)
-            for paths, is_header in ((sources, False), (headers, True))
-            for path in paths
+            (inside(root, source), source.lower().endswith((".s", ".inc")), explicit)
+            for paths, explicit in ((sources, False), (headers or [], True))
+            for source in paths
         )
-        visited = {}
-        dependencies = {}
+        visited: set[tuple[Path, bool]] = set()
+        dependencies: set[Path] = set()
         while pending:
             path, assembly, explicit = pending.popleft()
-            if explicit and lookup(dependencies, path):
+            # A recorded header can be a binary payload reached through the startup file.
+            if (explicit and path in dependencies) or (path, assembly) in visited:
                 continue
-            if has_value(lookup(visited, (path, assembly))):
-                continue
-            if not os.path.isfile(path):
+            if not path.is_file():
                 fail_dependency(f"software input is missing: {path}")
-            visited[path, assembly] = True
-            dependencies[path] = True
-            source = replace_text(Path(path).read_text(), re.compile("\\\\\\r?\\n"), "")
-
-            def build_source(token):
-                if token.startswith(("/*", "//")):
-                    return replace_text(token, re.compile("[^\\n]"), " ")
-                return token
-
-            source = re.sub(
-                re.compile("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|/\\*.*?\\*/|//[^\\n]*"),
-                lambda match: build_source(match.group()),
-                source,
-            )
-            for directive, operand in items(
-                scan(
-                    source,
-                    re.compile("^[ \\t]*#[ \\t]*(include_next|include|import)\\b[ \\t]*([^\\n]+)"),
-                )
-            ):
-                match = find_match(operand.strip(), re.compile('\\A(?:"([^"]+)"|<([^>]+)>)\\s*\\Z'))
-                if not (directive == "include" and match):
-                    fail_dependency(
-                        f"use literal #include paths in {path}: {stringify(operand.strip())}"
-                    )
-                name = lookup(match, 1) or lookup(match, 2)
-                if has_value(lookup(match, 1)):
-                    search = [os.path.dirname(path), *directories]
+            visited.add((path, assembly))
+            dependencies.add(path)
+            for child, binary in included_files(path, root, directories, generated, assembly):
+                if binary:
+                    dependencies.add(child)
                 else:
-                    search = directories
-                local = lookup(match, 1) and os.path.join(os.path.dirname(path), name)
-                if name in generated_headers and (not (local and os.path.isfile(local))):
-                    continue
-                found = next(
-                    (
-                        candidate
-                        for candidate in [
-                            absolute_path(name, realpath(directory)) for directory in search
-                        ]
-                        if os.path.isfile(candidate)
-                    ),
-                    None,
-                )
-                if has_value(found):
-                    pending.appendleft((inside(root, found), assembly, False))
-                elif has_value(lookup(match, 1)):
-                    fail_dependency(f"included file {name} not found from {path}")
-            if not has_value(assembly):
-                continue
-            for directive, operand in items(
-                scan(source, re.compile("(?:^|;)[ \\t]*\\.(include|incbin)\\b([^\\n;]*)"))
-            ):
-                match = find_match(
-                    operand.strip(),
-                    re.compile(
-                        '\\A"([^"\\\\]+)"\\s*((?:,\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*){0,2})(?:#.*)?\\Z'
-                    ),
-                )
-                if not (match and (directive == "incbin" or not lookup(match, 2))):
-                    fail_dependency(
-                        f"use literal .{stringify(directive)} paths in {path}: {stringify(operand.strip())}"
-                    )
-                name = lookup(match, 1)
-                found = next(
-                    (
-                        candidate
-                        for candidate in [
-                            absolute_path(name, realpath(directory))
-                            for directory in [root, *directories]
-                        ]
-                        if os.path.isfile(candidate)
-                    ),
-                    None,
-                )
-                if not has_value(found):
-                    fail_dependency(f"assembly input {name} not found from {path}")
-                dependency = inside(root, found)
-                if directive == "include":
-                    pending.appendleft((dependency, True, False))
-                else:
-                    dependencies[dependency] = True
-        return sorted(
-            [
-                stringify(os.path.relpath(Path(path), Path(root)))
-                for path in list(dependencies.keys())
-            ]
-        )
-    except OSError as error:
-        return fail_dependency(stringify(error))
+                    pending.appendleft((child, assembly, False))
+        return sorted(path.relative_to(root).as_posix() for path in dependencies)
+    except (OSError, UnicodeError) as error:
+        fail_dependency(str(error))
 
 
-def contract_inputs(*, root, contract):
+def contract_inputs(*, root: str | Path, contract: dict) -> list[str]:
     return collect(
         root=root,
         sources=[contract["startup"], *contract["sources"]],
@@ -166,33 +140,15 @@ def contract_inputs(*, root, contract):
     )
 
 
-def verify_contract(*, root, contract):
-    expected = sorted(
-        unique(
-            [
-                stringify(os.path.relpath(Path(absolute_path(path, root)), Path(root)))
-                for path in [
-                    contract["startup"],
-                    *contract["sources"],
-                    *contract.get("headers", []),
-                ]
-            ]
-        )
-    )
-    actual = contract_inputs(root=root, contract=contract)
-    if actual != expected:
-        return fail_dependency("software include resolution changed; regenerate the project")
+def verify_contract(*, root: str | Path, contract: dict) -> None:
+    base = Path(root).resolve()
+    expected = {
+        inside(base, path).relative_to(base).as_posix()
+        for path in (contract["startup"], *contract["sources"], *contract.get("headers", []))
+    }
+    if contract_inputs(root=base, contract=contract) != sorted(expected):
+        fail_dependency("software include resolution changed, regenerate the project")
 
 
-def inside(root, path, *, allow_root=False):
-    expanded = absolute_path(path, root)
-    if not (expanded.startswith(f"{root}/") or (allow_root and expanded == root)):
-        fail_dependency(f"software input escapes repository: {path}")
-    real = realpath(expanded)
-    if not (real.startswith(f"{root}/") or (allow_root and real == root)):
-        fail_dependency(f"software input escapes repository: {path}")
-    return expanded
-
-
-def fail_dependency(message):
-    raise diagnostics.Error(message, code="SOCGEN-E610", context="software dependencies")
+def fail_dependency(message: str) -> NoReturn:
+    raise Error(message, code="SOCGEN-E610", context="software dependencies")

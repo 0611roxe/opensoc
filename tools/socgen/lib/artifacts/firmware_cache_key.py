@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import os
 
 from socgen.lib.artifacts.software_dependencies import contract_inputs
+from socgen.lib.diagnostics import Error
 from socgen.lib.support import compact_json, content_hash, file_hash, read_yaml_file
 
 
@@ -62,5 +63,7 @@ def calculate(generated, root, compiler_version, code_model=None):
 if __name__ == "__main__":
     try:
         print(calculate(*sys.argv[1:]))
+    except Error as error:
+        sys.exit(f"SOCGEN_CACHE_ERROR {error.formatted()}")
     except (KeyError, ValueError, OSError) as error:
         sys.exit(f"SOCGEN_CACHE_ERROR {error}")
